@@ -158,6 +158,24 @@ class TestEnrichRecord:
         with pytest.raises(TransformError):
             enrich_record(valid_raw_record)
 
+    def test_provider_fields_are_kept(self, valid_raw_record):
+        valid_raw_record["sourceJamFactor"] = 2.9
+        valid_raw_record["confidence"] = 0.84
+        record = enrich_record(valid_raw_record)
+        assert record.source_jam_factor == 2.9
+        assert record.confidence == 0.84
+
+    def test_provider_fields_default_to_none(self, valid_raw_record):
+        record = enrich_record(valid_raw_record)
+        assert record.source_jam_factor is None
+        assert record.confidence is None
+
+    @pytest.mark.parametrize("field", ["sourceJamFactor", "confidence"])
+    def test_non_numeric_provider_field_raises(self, valid_raw_record, field):
+        valid_raw_record[field] = "high"
+        with pytest.raises(TransformError, match=field):
+            enrich_record(valid_raw_record)
+
     def test_ms_unit_is_converted_before_ratio(self, valid_raw_record):
         # 10 m/s (=36 km/h) over 18 m/s (=64.8 km/h) free flow
         valid_raw_record["speedUnit"] = "ms"
@@ -250,3 +268,28 @@ class TestTransformBatch:
         clean, failed = transform_batch([])
         assert clean == []
         assert failed == []
+
+
+class TestClosedAndRegionFields:
+    def test_defaults(self, valid_raw_record):
+        record = enrich_record(valid_raw_record)
+        assert record.is_closed is False
+        assert record.region is None
+
+    def test_values_are_kept(self, valid_raw_record):
+        valid_raw_record.update({"isClosed": True, "region": "nga_tu_so"})
+        record = enrich_record(valid_raw_record)
+        assert record.is_closed is True
+        assert record.region == "nga_tu_so"
+
+    def test_non_bool_is_closed_raises(self, valid_raw_record):
+        valid_raw_record["isClosed"] = "yes"
+        with pytest.raises(TransformError, match="isClosed"):
+            enrich_record(valid_raw_record)
+
+
+class TestTransformBatchDedupeFlag:
+    def test_dedupe_false_keeps_every_reading(self, valid_raw_record):
+        newer = dict(valid_raw_record, timestamp="2026-09-22T09:00:00Z")
+        clean, _ = transform_batch([valid_raw_record, newer], dedupe=False)
+        assert len(clean) == 2
