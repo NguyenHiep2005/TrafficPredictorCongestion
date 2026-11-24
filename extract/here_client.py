@@ -104,13 +104,19 @@ def save_snapshot(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DI
     Write the snapshot to disk. Returns the path, or None if a snapshot with the
     same sourceUpdated already exists (HERE refreshes less often than we poll,
     so identical snapshots are skipped instead of stored twice).
+
+    An EMPTY existing file counts as missing: it is what a crash/WSL shutdown can
+    leave behind, and it must not block the snapshot from being saved again.
     """
     path = snapshot_path(snapshot, out_dir)
-    if path.exists():
+    if path.exists() and path.stat().st_size > 0:
         return None
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(snapshot, separators=(",", ":")), encoding="utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(snapshot, separators=(",", ":")))
+        f.flush()
+        os.fsync(f.fileno())  # data on disk BEFORE the rename, else a crash can leave 0 bytes
     tmp.replace(path)  # atomic: readers never see a half-written file
     return path
 

@@ -93,6 +93,11 @@ class TestSaveSnapshot:
         assert save_snapshot({**SNAPSHOT, "region": "a"}, tmp_path) is not None
         assert save_snapshot({**SNAPSHOT, "region": "b"}, tmp_path) is not None
 
+    def test_empty_leftover_file_does_not_block_saving(self, tmp_path):
+        snapshot_path(SNAPSHOT, tmp_path).write_bytes(b"")  # crash leftover
+        path = save_snapshot(SNAPSHOT, tmp_path)
+        assert path is not None and json.loads(path.read_text()) == SNAPSHOT
+
     def test_saves_and_roundtrips(self, tmp_path):
         path = save_snapshot(SNAPSHOT, tmp_path / "raw")
         assert json.loads(path.read_text()) == SNAPSHOT

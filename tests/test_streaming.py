@@ -14,7 +14,7 @@ import pytest
 
 from streaming.consumer import consume_loop, process_payloads
 from streaming.messages import encode, message_to_raw_record, snapshot_to_messages
-from streaming.producer import DEFAULT_TOPIC, publish_snapshot
+from streaming.producer import DEFAULT_TOPIC, publish_snapshot, read_snapshots
 from streaming.sink import JsonlSink
 from transform.adapters import load_snapshot
 from transform.transform import TransformError, transform_batch
@@ -159,3 +159,15 @@ class TestJsonlSink:
     def test_empty_list_writes_nothing(self, tmp_path):
         JsonlSink(tmp_path / "out")([])
         assert not (tmp_path / "out").exists()
+
+
+class TestReadSnapshots:
+    def test_skips_empty_and_corrupt_files(self, tmp_path, capsys):
+        (tmp_path / "a_good.json").write_text(json.dumps(_snapshot(_result())))
+        (tmp_path / "b_empty.json").write_bytes(b"")
+        (tmp_path / "c_corrupt.json").write_text("{not json")
+        (tmp_path / "d_good.json").write_text(json.dumps(_snapshot(_result())))
+        names = [p.name for p, _ in read_snapshots(tmp_path)]
+        assert names == ["a_good.json", "d_good.json"]
+        out = capsys.readouterr().out
+        assert "b_empty.json" in out and "c_corrupt.json" in out
