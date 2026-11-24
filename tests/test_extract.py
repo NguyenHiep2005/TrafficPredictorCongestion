@@ -16,6 +16,7 @@ from extract.regions import DEFAULT_REGIONS
 from extract.here_client import (
     ExtractError,
     build_url,
+    check_output_writable,
     fetch_snapshot,
     load_env_file,
     save_snapshot,
@@ -132,3 +133,16 @@ class TestLoadEnvFile:
 
     def test_missing_file_is_fine(self, tmp_path):
         load_env_file(tmp_path / "nope.env")
+
+
+class TestCheckOutputWritable:
+    def test_creates_missing_dir_and_leaves_no_probe(self, tmp_path):
+        out = tmp_path / "raw"
+        check_output_writable(out)
+        assert out.is_dir() and list(out.iterdir()) == []
+
+    def test_unwritable_target_raises_before_any_api_call(self, tmp_path):
+        blocker = tmp_path / "file"
+        blocker.write_text("not a directory")
+        with pytest.raises(ExtractError, match="cannot write"):
+            check_output_writable(blocker / "raw")

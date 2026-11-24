@@ -118,31 +118,38 @@ python -m extract.here_client --once        # collect one snapshot per area
 python -m extract.here_client               # collect continuously (every 300 s)
 ```
 
-### Keep collecting 24/7 (recommended)
-
-A plain terminal process dies whenever WSL restarts. Run the collector as a
-Docker service instead; Docker restarts it after crashes and after Docker
-Desktop / Windows restarts:
+### Run the whole pipeline (Docker)
 
 ```bash
-docker compose up -d collector      # needs HERE_API_KEY in .env
-docker compose ps                   # STATUS should say "healthy"
-docker logs -f traffic-collector    # live log
-docker compose stop collector       # stop it on purpose
+docker compose up -d --build        # Kafka + collector + consumer (needs HERE_API_KEY in .env)
+docker compose ps                   # all three should be Up (collector: healthy)
+docker logs -f traffic-collector    # live collector log
+docker logs -f traffic-consumer     # live consumer log
 ```
 
-Snapshots land in `data/raw/` on the host. The API key is read from `.env` at
-run time and is never baked into the image. For this to survive a Windows
-reboot, Docker Desktop must start at login (Docker Desktop -> Settings ->
-General -> "Start Docker Desktop when you sign in").
+```
+HERE API -> collector -> data/raw/*.json -> Kafka "raw-traffic" -> consumer -> data/clean/*.jsonl
+                                                  (bad messages -> "raw-traffic-dlq")
+```
 
-### With Kafka
+- **Files are the durable store, Kafka is fed from them.** The collector keeps
+  collecting even if Kafka is down. Snapshots not yet delivered are tracked in
+  `data/raw/.published`; after an outage the next poll delivers the whole
+  backlog, and a restart never re-sends files that were already delivered.
+- Kafka data lives in a Docker volume, so it survives container restarts.
+- Delivery is at-least-once: after a crash a batch may be processed twice, so the
+  real Load step must upsert on `(segment_id, timestamp)`.
+- Docker restarts all three services after crashes and after Docker Desktop /
+  Windows restarts. For that to work after a Windows reboot, enable Docker
+  Desktop -> Settings -> General -> "Start Docker Desktop when you sign in".
+- If you reset Kafka (e.g. `docker compose down -v`), delete `data/raw/.published`
+  so everything is delivered again.
+
+Without Docker (for development), replay stored snapshots by hand:
 
 ```bash
-docker compose up -d                                  # start the broker
-python -m extract.here_client --kafka localhost:9092  # collect + publish
-python -m streaming.consumer                          # transform -> data/clean/
-python -m streaming.producer --from-files data/raw    # replay stored snapshots
+python -m streaming.producer --from-files data/raw    # replay (re-sends everything)
+python -m streaming.consumer --bootstrap localhost:9092
 ```
 
 ## Running Tests

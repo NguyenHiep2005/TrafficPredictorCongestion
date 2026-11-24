@@ -51,9 +51,11 @@ def make_producer(bootstrap: str = DEFAULT_BOOTSTRAP):
 def publish_snapshot(producer: Any, snapshot: dict[str, Any], topic: str = DEFAULT_TOPIC) -> int:
     """Send every result of a snapshot as one message. Returns the message count."""
     messages = snapshot_to_messages(snapshot)
-    for key, value in messages:
-        producer.send(topic, key=key, value=value)
-    producer.flush()  # block until all are acknowledged; raises on failure
+    futures = [producer.send(topic, key=key, value=value) for key, value in messages]
+    producer.flush()
+    # flush() alone does not raise when a message was rejected; the futures do.
+    for future in futures:
+        future.get(timeout=30)
     return len(messages)
 
 
@@ -67,6 +69,60 @@ def read_snapshots(directory: Path):
             yield f, json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             print(f"skipping unreadable file {f.name}: {type(e).__name__}", flush=True)
+
+
+class FilePublisher:
+    """
+    Publishes every snapshot file in `raw_dir` to Kafka exactly once, oldest first.
+
+    Files are the durable store; Kafka is fed from them. A small state file
+    (`raw_dir/.published`) remembers which files were delivered, so after a Kafka
+    outage the next call catches up on the whole backlog, and a restart never
+    re-sends files already delivered. If Kafka is down, `publish_pending` raises;
+    nothing is marked as published and the next call retries.
+    """
+
+    STATE_FILE = ".published"
+
+    def __init__(self, raw_dir: str | Path, bootstrap: str = DEFAULT_BOOTSTRAP,
+                 topic: str = DEFAULT_TOPIC, producer_factory=None) -> None:
+        self.raw_dir = Path(raw_dir)
+        self.topic = topic
+        self._factory = producer_factory or (lambda: make_producer(bootstrap))
+        self._producer = None
+
+    def _delivered(self) -> set[str]:
+        state = self.raw_dir / self.STATE_FILE
+        return set(state.read_text().split()) if state.exists() else set()
+
+    def publish_pending(self) -> int:
+        """Send all not-yet-delivered snapshots. Returns the number of messages sent."""
+        done = self._delivered()
+        sent = 0
+        for f in sorted(self.raw_dir.glob("hanoi_flow_*.json")):
+            if f.name in done:
+                continue
+            try:
+                snapshot = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                print(f"skipping unreadable file {f.name}: {type(e).__name__}", flush=True)
+                continue
+            try:
+                if self._producer is None:
+                    self._producer = self._factory()
+                sent += publish_snapshot(self._producer, snapshot, self.topic)
+            except Exception:
+                # Drop the producer so the next call builds a fresh connection.
+                producer, self._producer = self._producer, None
+                try:
+                    if producer is not None:
+                        producer.close(timeout=1)
+                except Exception:  # noqa: BLE001
+                    pass
+                raise
+            with open(self.raw_dir / self.STATE_FILE, "a", encoding="utf-8") as state:
+                state.write(f.name + "\n")
+        return sent
 
 
 def main() -> None:
