@@ -79,6 +79,8 @@ traffic-de/
 │   ├── producer.py         # Publish snapshots to Kafka (live or replay from files)
 │   ├── consumer.py         # Kafka -> adapt -> transform -> sink / dead-letter queue
 │   └── sink.py             # Temporary Load step: JSON-lines files (data/clean/)
+├── spark_jobs/
+│   └── transform_job.py    # Spark batch Transform: data/raw -> Parquet (clean/latest/rejected)
 ├── transform/
 │   ├── adapters.py         # Raw API shape -> flat record (segment id, m/s, closed roads)
 │   └── transform.py        # Core Transform-step functions (pure, unit-tested)
@@ -152,11 +154,31 @@ python -m streaming.producer --from-files data/raw    # replay (re-sends everyth
 python -m streaming.consumer --bootstrap localhost:9092
 ```
 
+### Spark batch job
+
+```bash
+python -m spark_jobs.transform_job                    # data/raw -> data/curated
+python -m spark_jobs.transform_job --input data/samples --output /tmp/curated
+```
+
+Output (Parquet unless noted):
+
+| Path | Content |
+|---|---|
+| `data/curated/clean/date=YYYY-MM-DD/region=<name>/` | full history, one row per segment per reading |
+| `data/curated/latest/` | newest reading of each segment (what a serving store would hold) |
+| `data/curated/rejected/` (JSON) | rows that failed validation, with the reason |
+
+It applies the same rules as the Python Transform (`tests/test_spark_job.py` checks
+identical segment ids and values on real data), is idempotent, and is a full
+recompute: run it on the whole raw directory, not on a subset. Dates are UTC days.
+Needs Java (tested with 17).
+
 ## Running Tests
 
 ```bash
 pytest -v                                              # verbose test run
-pytest --cov=transform --cov=extract --cov=streaming   # with coverage report
+pytest --cov=transform --cov=extract --cov=streaming --cov=spark_jobs   # with coverage report
 ```
 
 Unit tests never touch the network or a Kafka broker (HTTP and Kafka are
@@ -174,7 +196,7 @@ reasoning behind each technology choice and the trade-offs considered.
 - [x] Extract: HERE API poller, multi-area collection, raw snapshot storage
 - [x] Adapter (raw API → Transform input), closed-road handling
 - [x] Kafka producer/consumer for Extract → Transform *(unit-tested and verified end-to-end against a local broker, incl. dead-letter queue)*
-- [ ] Spark job for batch/streaming transform
+- [x] Spark batch job for Transform *(Parquet output; streaming variant not done)*
 - [ ] DynamoDB/MongoDB + PostgreSQL Load step
 - [ ] Airflow DAGs for orchestration
 - [ ] dbt models (staging → mart)

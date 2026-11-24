@@ -22,6 +22,7 @@ from transform.transform import (
     deduplicate_batch,
     enrich_record,
     parse_raw_record,
+    round_half_up,
     transform_batch,
 )
 
@@ -293,3 +294,24 @@ class TestTransformBatchDedupeFlag:
         newer = dict(valid_raw_record, timestamp="2026-09-22T09:00:00Z")
         clean, _ = transform_batch([valid_raw_record, newer], dedupe=False)
         assert len(clean) == 2
+
+
+class TestRoundHalfUp:
+    @pytest.mark.parametrize(
+        "value,ndigits,expected",
+        [
+            (4.545, 2, 4.55),      # built-in round() gives 4.54
+            (0.78125, 4, 0.7813),  # built-in round() gives 0.7812 (tie to even)
+            (0.625, 2, 0.63),
+            (2.5, 0, 3.0),
+            (30.126, 2, 30.13),
+            (0.0, 2, 0.0),
+            (10, 2, 10.0),
+        ],
+    )
+    def test_ties_round_up(self, value, ndigits, expected):
+        assert round_half_up(value, ndigits) == expected
+
+    def test_matches_spark_style_on_jam_factor(self):
+        # 12 km/h over 22 km/h free flow: ratio 0.5455 -> jam 4.545 -> 4.55
+        assert compute_jam_factor(compute_congestion_ratio(12, 22)) == 4.55

@@ -16,8 +16,21 @@ Design goals:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import datetime, timezone
 from typing import Any
+
+
+def round_half_up(value: float, ndigits: int) -> float:
+    """
+    Round like a person (and like Spark's round()): 4.545 -> 4.55, 0.78125 -> 0.7813.
+
+    Python's built-in round() works on the exact binary value and rounds ties to
+    even, so round(4.545, 2) == 4.54 and round(0.78125, 4) == 0.7812. That would
+    make this module disagree with the Spark job on ~4% of rows.
+    """
+    quantum = Decimal(1).scaleb(-ndigits)
+    return float(Decimal(repr(float(value))).quantize(quantum, rounding=ROUND_HALF_UP))
 
 
 class TransformError(Exception):
@@ -78,9 +91,9 @@ def compute_speed_kmh(raw_speed: float, unit: str = "kmh") -> float:
         raise TransformError(f"negative speed is not valid: {raw_speed}")
 
     if unit == "ms":
-        return round(raw_speed * 3.6, 2)
+        return round_half_up(raw_speed * 3.6, 2)
     if unit == "kmh":
-        return round(raw_speed, 2)
+        return round_half_up(raw_speed, 2)
 
     raise TransformError(f"unknown speed unit: {unit!r}")
 
@@ -99,7 +112,7 @@ def compute_congestion_ratio(speed_kmh: float, free_flow_speed_kmh: float) -> fl
         raise TransformError("free_flow_speed_kmh must be > 0")
 
     ratio = speed_kmh / free_flow_speed_kmh
-    return round(min(ratio, 1.0), 4)
+    return round_half_up(min(ratio, 1.0), 4)
 
 
 def compute_jam_factor(congestion_ratio: float) -> float:
@@ -109,7 +122,7 @@ def compute_jam_factor(congestion_ratio: float) -> float:
     0  -> free flow
     10 -> fully jammed
     """
-    return round((1 - congestion_ratio) * 10, 2)
+    return round_half_up((1 - congestion_ratio) * 10, 2)
 
 
 def _parse_timestamp(ts: Any) -> datetime:
