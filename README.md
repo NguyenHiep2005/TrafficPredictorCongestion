@@ -85,7 +85,8 @@ traffic-de/
 ├── tests/                  # pytest suites for every module above
 ├── data/samples/           # 3 real snapshots used by tests
 ├── docs/architecture-notes.md
-├── docker-compose.yml      # Single-node Kafka for local development
+├── Dockerfile              # Collector image
+├── docker-compose.yml      # Kafka (local dev) + 24/7 collector service
 └── requirements.txt
 ```
 
@@ -116,6 +117,24 @@ echo "HERE_API_KEY=your-key" > .env          # never commit this file
 python -m extract.here_client --once        # collect one snapshot per area
 python -m extract.here_client               # collect continuously (every 300 s)
 ```
+
+### Keep collecting 24/7 (recommended)
+
+A plain terminal process dies whenever WSL restarts. Run the collector as a
+Docker service instead; Docker restarts it after crashes and after Docker
+Desktop / Windows restarts:
+
+```bash
+docker compose up -d collector      # needs HERE_API_KEY in .env
+docker compose ps                   # STATUS should say "healthy"
+docker logs -f traffic-collector    # live log
+docker compose stop collector       # stop it on purpose
+```
+
+Snapshots land in `data/raw/` on the host. The API key is read from `.env` at
+run time and is never baked into the image. For this to survive a Windows
+reboot, Docker Desktop must start at login (Docker Desktop -> Settings ->
+General -> "Start Docker Desktop when you sign in").
 
 ### With Kafka
 

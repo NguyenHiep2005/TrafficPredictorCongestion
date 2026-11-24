@@ -1,0 +1,11 @@
+# Keep secrets, local envs and generated data out of the image build context
+.env
+.env.*
+.venv/
+.git/
+.pytest_cache/
+__pycache__/
+data/
+logs/
+tests/
+docs/

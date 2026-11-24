@@ -57,6 +57,18 @@ def publish_snapshot(producer: Any, snapshot: dict[str, Any], topic: str = DEFAU
     return len(messages)
 
 
+def read_snapshots(directory: Path):
+    """
+    Yield (path, snapshot) for every readable *.json file, oldest name first.
+    Empty/corrupt files are reported and skipped instead of aborting the replay.
+    """
+    for f in sorted(directory.glob("*.json")):
+        try:
+            yield f, json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            print(f"skipping unreadable file {f.name}: {type(e).__name__}", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Replay stored snapshots into Kafka.")
     parser.add_argument("--from-files", type=Path, required=True, help="directory of snapshot JSON files")
@@ -64,14 +76,14 @@ def main() -> None:
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
     args = parser.parse_args()
 
-    files = sorted(args.from_files.glob("*.json"))
-    if not files:
-        raise SystemExit(f"no *.json files in {args.from_files}")
     producer = make_producer(args.bootstrap)
-    total = 0
-    for f in files:
-        total += publish_snapshot(producer, json.loads(f.read_text(encoding="utf-8")), args.topic)
-    print(f"published {total} messages from {len(files)} files to topic {args.topic!r}")
+    total = files = 0
+    for _, snapshot in read_snapshots(args.from_files):
+        total += publish_snapshot(producer, snapshot, args.topic)
+        files += 1
+    if not files:
+        raise SystemExit(f"no readable *.json files in {args.from_files}")
+    print(f"published {total} messages from {files} files to topic {args.topic!r}")
 
 
 if __name__ == "__main__":
