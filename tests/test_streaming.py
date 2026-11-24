@@ -14,7 +14,7 @@ import pytest
 
 from streaming.consumer import consume_loop, process_payloads
 from streaming.messages import encode, message_to_raw_record, snapshot_to_messages
-from streaming.producer import DEFAULT_TOPIC, publish_snapshot, read_snapshots
+from streaming.producer import DEFAULT_TOPIC, FilePublisher, publish_snapshot, read_snapshots
 from streaming.sink import JsonlSink
 from transform.adapters import load_snapshot
 from transform.transform import TransformError, transform_batch
@@ -34,12 +34,25 @@ def _snapshot(*results, ts="2026-11-13T08:35:47Z"):
     return {"sourceUpdated": ts, "region": "test", "results": list(results)}
 
 
+class _Future:
+    def __init__(self, error=None):
+        self.error = error
+
+    def get(self, timeout=None):
+        if self.error:
+            raise self.error
+
+
 class FakeProducer:
-    def __init__(self):
-        self.sent, self.flushed = [], 0
+    def __init__(self, fail_get=False):
+        self.sent, self.flushed, self.closed, self.fail_get = [], 0, False, fail_get
 
     def send(self, topic, key=None, value=None):
         self.sent.append((topic, key, value))
+        return _Future(OSError("rejected by broker") if self.fail_get else None)
+
+    def close(self, timeout=None):
+        self.closed = True
 
     def flush(self):
         self.flushed += 1
@@ -171,3 +184,52 @@ class TestReadSnapshots:
         assert names == ["a_good.json", "d_good.json"]
         out = capsys.readouterr().out
         assert "b_empty.json" in out and "c_corrupt.json" in out
+
+
+class TestPublishSnapshotDeliveryErrors:
+    def test_rejected_message_raises_even_though_flush_succeeded(self):
+        with pytest.raises(OSError, match="rejected"):
+            publish_snapshot(FakeProducer(fail_get=True), _snapshot(_result()))
+
+
+class TestFilePublisher:
+    def _write(self, d, name, ts="2026-11-13T08:35:47Z"):
+        (d / name).write_text(json.dumps(_snapshot(_result(), ts=ts)))
+
+    def test_publishes_each_file_once_across_calls_and_restarts(self, tmp_path):
+        self._write(tmp_path, "hanoi_flow_test_20261113T083547Z.json")
+        producer = FakeProducer()
+        pub = FilePublisher(tmp_path, producer_factory=lambda: producer)
+        assert pub.publish_pending() == 1
+        assert pub.publish_pending() == 0  # nothing new
+        # a brand-new publisher (process restart) reads the state file
+        assert FilePublisher(tmp_path, producer_factory=lambda: producer).publish_pending() == 0
+        assert len(producer.sent) == 1
+
+    def test_new_file_is_picked_up_later(self, tmp_path):
+        self._write(tmp_path, "hanoi_flow_test_20261113T083547Z.json")
+        pub = FilePublisher(tmp_path, producer_factory=FakeProducer)
+        pub.publish_pending()
+        self._write(tmp_path, "hanoi_flow_test_20261113T084047Z.json", ts="2026-11-13T08:40:47Z")
+        assert pub.publish_pending() == 1
+
+    def test_kafka_failure_marks_nothing_and_next_call_catches_up(self, tmp_path):
+        self._write(tmp_path, "hanoi_flow_test_20261113T083547Z.json")
+        self._write(tmp_path, "hanoi_flow_test_20261113T084047Z.json", ts="2026-11-13T08:40:47Z")
+        bad, good = FakeProducer(fail_get=True), FakeProducer()
+        producers = iter([bad, good])
+        pub = FilePublisher(tmp_path, producer_factory=lambda: next(producers))
+        with pytest.raises(OSError):
+            pub.publish_pending()
+        assert bad.closed  # broken producer is discarded
+        assert not (tmp_path / ".published").exists()
+        assert pub.publish_pending() == 2  # backlog delivered with a fresh producer
+        assert len(good.sent) == 2
+
+    def test_unreadable_files_are_skipped_not_marked(self, tmp_path, capsys):
+        (tmp_path / "hanoi_flow_test_20261113T083547Z.json").write_bytes(b"")
+        self._write(tmp_path, "hanoi_flow_test_20261113T084047Z.json", ts="2026-11-13T08:40:47Z")
+        pub = FilePublisher(tmp_path, producer_factory=FakeProducer)
+        assert pub.publish_pending() == 1
+        assert "unreadable" in capsys.readouterr().out
+        assert (tmp_path / ".published").read_text().split() == ["hanoi_flow_test_20261113T084047Z.json"]

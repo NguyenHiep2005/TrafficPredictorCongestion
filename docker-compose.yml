@@ -1,7 +1,13 @@
-# Local development services: single-node Kafka (KRaft, no ZooKeeper) + the data collector.
-#   docker compose up -d
-#   docker compose down        # stop and remove (Kafka data is lost: no volume, by design)
-#   docker compose up -d kafka # start only Kafka (without the collector)
+# Local development stack: Kafka (KRaft, no ZooKeeper) + collector + consumer.
+#   docker compose up -d --build      # start everything
+#   docker compose ps                 # check status
+#   docker compose down               # stop and remove containers (named volume keeps Kafka data)
+#
+# Data flow:  HERE API -> collector -> data/raw/*.json -> Kafka "raw-traffic"
+#                                                      -> consumer -> data/clean/*.jsonl
+#
+# Two Kafka listeners: containers use kafka:29092, programs on the host (WSL)
+# use localhost:9092.
 services:
   kafka:
     image: apache/kafka:3.9.0
@@ -9,13 +15,16 @@ services:
     restart: unless-stopped
     ports:
       - "9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data   # messages survive container restarts
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://:29092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -24,13 +33,17 @@ services:
       KAFKA_NUM_PARTITIONS: 3
 
   # Data collector: keeps polling HERE even when no terminal/WSL session is open.
-  # Docker restarts it after a crash or a Docker Desktop / Windows restart.
+  # Files are the durable store; --kafka delivers them to Kafka (with catch-up
+  # after outages), and a Kafka outage never stops collection.
   collector:
     build: .
     container_name: traffic-collector
     restart: unless-stopped
+    command: ["python", "-m", "extract.here_client", "--interval", "300", "--kafka", "kafka:29092"]
     env_file: .env            # provides HERE_API_KEY (the file stays out of the image)
-    user: "1000:1000"         # same uid as the WSL user, so data/raw files stay deletable
+    user: "1000:1000"         # same uid as the WSL user, so data files stay deletable
+    depends_on:
+      - kafka
     volumes:
       - ./data/raw:/app/data/raw
     healthcheck:              # unhealthy if no new snapshot was written for 20 minutes
@@ -39,3 +52,18 @@ services:
       timeout: 10s
       retries: 3
       start_period: 120s
+
+  # Consumer: raw-traffic -> adapt -> transform -> data/clean (bad messages -> raw-traffic-dlq)
+  consumer:
+    build: .
+    container_name: traffic-consumer
+    restart: unless-stopped
+    command: ["python", "-m", "streaming.consumer", "--bootstrap", "kafka:29092"]
+    user: "1000:1000"
+    depends_on:
+      - kafka
+    volumes:
+      - ./data/clean:/app/data/clean
+
+volumes:
+  kafka-data:

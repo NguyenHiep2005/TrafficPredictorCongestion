@@ -121,38 +121,59 @@ def save_snapshot(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DI
     return path
 
 
+def check_output_writable(out_dir: str | Path) -> None:
+    """
+    Fail fast, BEFORE any API call, if snapshots cannot be written.
+
+    Without this, a read-only/wrong-owner volume makes the collector fetch a
+    snapshot (one billable API request), fail to save it and crash; with a
+    restart policy that repeats forever and burns request quota for nothing.
+
+    Raises:
+        ExtractError: if out_dir cannot be created or written to.
+    """
+    out = Path(out_dir)
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        probe = out / ".write_probe"
+        probe.write_bytes(b"ok")
+        probe.unlink()
+    except OSError as e:
+        raise ExtractError(f"cannot write to {out}: {type(e).__name__}") from None
+
+
 def run(
     api_key: str,
     regions: list[Region],
     out_dir: Path,
     interval_s: float,
     once: bool,
-    publish: Callable[[dict[str, Any]], int] | None = None,
+    publish: Callable[[], int] | None = None,
 ) -> None:
-    """Poll every region. `publish` (e.g. a Kafka publisher) gets each NEW snapshot."""
+    """
+    Poll every region and save new snapshots. After each poll `publish()` (e.g.
+    FilePublisher.publish_pending) is called once to push everything not yet
+    delivered to Kafka, including any backlog from an earlier Kafka outage.
+    """
     while True:
         failures = 0
         for region in regions:
             try:
-                snapshot = fetch_snapshot(api_key, region)
-                path = save_snapshot(snapshot, out_dir)
-                if path is None:
-                    print(f"[{region.name}] no new data, skipped", flush=True)
-                    continue
-                msg = f"[{region.name}] saved {path}"
-                if publish is not None:
-                    try:
-                        msg += f", published {publish(snapshot)} messages"
-                    except Exception as e:  # noqa: BLE001 - Kafka down must not stop collection
-                        # The file is already on disk, so data is not lost and can be
-                        # replayed with `python -m streaming.producer --from-files`.
-                        failures += 1
-                        msg += f", Kafka publish FAILED ({type(e).__name__})"
-                print(msg, flush=True)
+                path = save_snapshot(fetch_snapshot(api_key, region), out_dir)
+                print(f"[{region.name}] " + (f"saved {path}" if path else "no new data, skipped"), flush=True)
             except ExtractError as e:
                 # One failed region/poll must not stop a long-running collector.
                 failures += 1
                 print(f"[{region.name}] extract failed: {e}", flush=True)
+        if publish is not None:
+            try:
+                sent = publish()
+                if sent:
+                    print(f"published {sent} messages to Kafka", flush=True)
+            except Exception as e:  # noqa: BLE001 - Kafka down must not stop collection
+                # Files are safe on disk; the next poll retries the backlog.
+                failures += 1
+                print(f"Kafka publish FAILED ({type(e).__name__}); will retry next poll", flush=True)
         if once:
             if failures:
                 raise SystemExit(1)
@@ -165,7 +186,7 @@ def main() -> None:
     parser.add_argument("--once", action="store_true", help="fetch one snapshot and exit")
     parser.add_argument("--interval", type=float, default=DEFAULT_INTERVAL_S, help="seconds between polls")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
-    parser.add_argument("--kafka", metavar="BOOTSTRAP", help="also publish each new snapshot to Kafka, e.g. localhost:9092")
+    parser.add_argument("--kafka", metavar="BOOTSTRAP", help="also deliver every saved snapshot to Kafka (with catch-up after outages), e.g. localhost:9092")
     parser.add_argument("--regions", default="", help="comma-separated region names (default: all)")
     args = parser.parse_args()
     try:
@@ -177,12 +198,15 @@ def main() -> None:
     api_key = os.environ.get("HERE_API_KEY")
     if not api_key:
         raise SystemExit("HERE_API_KEY is not set (put it in .env or the environment)")
+    try:
+        check_output_writable(args.out_dir)
+    except ExtractError as e:
+        raise SystemExit(f"{e}. Not calling the API. Check the data/raw volume permissions.")
     publish = None
     if args.kafka:
-        from streaming.producer import make_producer, publish_snapshot
+        from streaming.producer import FilePublisher
 
-        producer = make_producer(args.kafka)
-        publish = lambda snap: publish_snapshot(producer, snap)  # noqa: E731
+        publish = FilePublisher(args.out_dir, args.kafka).publish_pending
     run(api_key, regions, args.out_dir, args.interval, args.once, publish)
 
 
