@@ -70,44 +70,72 @@ flowchart LR
 ## Project Structure
 
 ```
-traffic-de-project/
+traffic-de/
+├── extract/
+│   ├── here_client.py      # Extract: polls HERE Traffic Flow API, saves raw snapshots (+ optional Kafka publish)
+│   └── regions.py          # Collection areas (Hanoi hot-spots), checked not to overlap
+├── streaming/
+│   ├── messages.py         # Shape of messages on the raw-traffic topic
+│   ├── producer.py         # Publish snapshots to Kafka (live or replay from files)
+│   ├── consumer.py         # Kafka -> adapt -> transform -> sink / dead-letter queue
+│   └── sink.py             # Temporary Load step: JSON-lines files (data/clean/)
 ├── transform/
-│   ├── __init__.py
+│   ├── adapters.py         # Raw API shape -> flat record (segment id, m/s, closed roads)
 │   └── transform.py        # Core Transform-step functions (pure, unit-tested)
-├── tests/
-│   ├── __init__.py
-│   └── test_transform.py   # pytest unit tests for transform.py
-├── docs/
-│   └── architecture-notes.md
-├── README.md
+├── tests/                  # pytest suites for every module above
+├── data/samples/           # 3 real snapshots used by tests
+├── docs/architecture-notes.md
+├── docker-compose.yml      # Single-node Kafka for local development
 └── requirements.txt
 ```
 
-*(This repo currently contains the Transform module and its test suite as a
-starting slice; Extract/Kafka producer, Spark job wiring, Airflow DAGs, dbt
-models, and Terraform modules are being built out per the project roadmap.)*
+`data/raw/` (collected snapshots), `data/clean/` (transform output) and `logs/`
+are generated locally and git-ignored.
+
+## Data Collection Areas
+
+One API request per area per poll (see `extract/regions.py`):
+
+| Area | Shape | Covers |
+|---|---|---|
+| `trung_tam` | bbox | Hoan Kiem / Hai Ba Trung (matches `data/samples/`) |
+| `nga_tu_so` | circle, 800 m | Truong Chinh, Lang, Tay Son, Nguyen Trai |
+| `tran_duy_hung` | circle, 1800 m | Ring Road 3, Thanh Xuan - Cau Giay corridor |
 
 ## Quick Start
 
 ```bash
-git clone <this-repo>
-cd traffic-de-project
+git clone https://github.com/NguyenHiep2005/TrafficPredictorCongestion.git
+cd TrafficPredictorCongestion
+python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# run the unit tests
-pytest -v
+pytest -v                                   # run the unit tests
+
+echo "HERE_API_KEY=your-key" > .env          # never commit this file
+python -m extract.here_client --once        # collect one snapshot per area
+python -m extract.here_client               # collect continuously (every 300 s)
+```
+
+### With Kafka
+
+```bash
+docker compose up -d                                  # start the broker
+python -m extract.here_client --kafka localhost:9092  # collect + publish
+python -m streaming.consumer                          # transform -> data/clean/
+python -m streaming.producer --from-files data/raw    # replay stored snapshots
 ```
 
 ## Running Tests
 
 ```bash
-pytest -v                 # verbose test run
-pytest --cov=transform    # with coverage report
+pytest -v                                              # verbose test run
+pytest --cov=transform --cov=extract --cov=streaming   # with coverage report
 ```
 
-All Transform-step logic (speed normalization, congestion ratio, jam factor,
-record validation, batch deduplication) is covered by unit tests in
-`tests/test_transform.py`.
+Unit tests never touch the network or a Kafka broker (HTTP and Kafka are
+faked). The real-broker path is verified manually with `docker compose up -d`
+and the commands above.
 
 ## Why This Architecture
 
@@ -117,7 +145,9 @@ reasoning behind each technology choice and the trade-offs considered.
 ## Status / Roadmap
 
 - [x] Transform module + unit tests
-- [ ] Kafka producer/consumer for Extract → Transform
+- [x] Extract: HERE API poller, multi-area collection, raw snapshot storage
+- [x] Adapter (raw API → Transform input), closed-road handling
+- [x] Kafka producer/consumer for Extract → Transform *(unit-tested and verified end-to-end against a local broker, incl. dead-letter queue)*
 - [ ] Spark job for batch/streaming transform
 - [ ] DynamoDB/MongoDB + PostgreSQL Load step
 - [ ] Airflow DAGs for orchestration

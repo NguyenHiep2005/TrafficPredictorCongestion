@@ -34,6 +34,16 @@ class TrafficRecord:
     free_flow_speed_kmh: float
     congestion_ratio: float
     jam_factor: float
+    # Provider-reported values, kept as-is (None when the source has none).
+    # source_jam_factor is HERE's own jam factor: useful as an ML feature and
+    # as a reference label; jam_factor above is our own deterministic metric.
+    source_jam_factor: float | None = None
+    confidence: float | None = None
+    # True when the provider reports the segment as not traversable (road
+    # closed). Closed roads are the most severe congestion, so they are kept
+    # as records instead of being dropped as invalid.
+    is_closed: bool = False
+    region: str | None = None  # which collection area the record came from
 
 
 REQUIRED_FIELDS = ("segmentId", "timestamp", "speedKmh", "freeFlowSpeedKmh")
@@ -116,6 +126,24 @@ def _parse_timestamp(ts: Any) -> datetime:
     return ts
 
 
+def _optional_float(value: Any, name: str) -> float | None:
+    """Return None for None, otherwise a float; non-numeric values are errors."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TransformError(f"{name} must be a number, got {value!r}")
+    return float(value)
+
+
+def _optional_bool(value: Any, name: str) -> bool:
+    """None means False; anything else must be a real bool."""
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise TransformError(f"{name} must be a bool, got {value!r}")
+    return value
+
+
 def enrich_record(raw: dict[str, Any]) -> TrafficRecord:
     """
     Validate + enrich a single raw record into a TrafficRecord.
@@ -140,6 +168,10 @@ def enrich_record(raw: dict[str, Any]) -> TrafficRecord:
         free_flow_speed_kmh=free_flow_kmh,
         congestion_ratio=congestion_ratio,
         jam_factor=jam_factor,
+        source_jam_factor=_optional_float(raw.get("sourceJamFactor"), "sourceJamFactor"),
+        confidence=_optional_float(raw.get("confidence"), "confidence"),
+        is_closed=_optional_bool(raw.get("isClosed"), "isClosed"),
+        region=None if raw.get("region") is None else str(raw["region"]),
     )
 
 
@@ -161,12 +193,17 @@ def deduplicate_batch(records: list[TrafficRecord]) -> list[TrafficRecord]:
 
 def transform_batch(
     raw_records: list[dict[str, Any]],
+    dedupe: bool = True,
 ) -> tuple[list[TrafficRecord], list[dict[str, Any]]]:
     """
     Transform a batch of raw records pulled from Kafka.
 
     A record that fails validation is collected in `failed` (with its error)
     instead of raising, so one malformed message doesn't drop the whole batch.
+
+    With dedupe=True (default) only the latest record per segment is kept, as
+    needed for the serving store. Pass dedupe=False to keep every reading,
+    e.g. when building history.
 
     Returns:
         (clean_records, failed_records)
@@ -180,4 +217,4 @@ def transform_batch(
         except TransformError as e:
             failed.append({"raw": raw, "error": str(e)})
 
-    return deduplicate_batch(clean), failed
+    return (deduplicate_batch(clean) if dedupe else clean), failed

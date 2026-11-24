@@ -18,3 +18,8 @@ htmlcov/
 .vscode/
 .idea/
 .DS_Store
+
+# Collected raw snapshots (grow without bound; keep only data/samples/ in git)
+data/raw/
+logs/
+data/clean/
