@@ -1,11 +1,4 @@
-"""
-sink.py
 
-Temporary Load step: append clean records to JSON-lines files, one file per
-day (data/clean/clean_YYYYMMDD.jsonl). It will be replaced by the real
-DynamoDB/MongoDB + PostgreSQL load; the consumer only needs a callable that
-accepts a list of TrafficRecord.
-"""
 
 from __future__ import annotations
 

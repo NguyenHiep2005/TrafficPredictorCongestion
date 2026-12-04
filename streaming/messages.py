@@ -1,18 +1,4 @@
-"""
-messages.py
 
-Shape of the messages on the `raw-traffic` Kafka topic.
-
-One message per road segment per snapshot:
-
-    key   = segment id (hash of the geometry) -> all readings of a segment go to
-            the same partition, so their order is preserved
-    value = {"sourceUpdated": "...", "region": "...", "result": <raw API result>}
-
-The raw API result is sent unchanged: Kafka keeps the raw data, and the
-consumer adapts + transforms it. If the transform logic changes, the topic can
-be replayed from the beginning.
-"""
 
 from __future__ import annotations
 

@@ -1,12 +1,5 @@
 """
-regions.py
 
-The areas of Hanoi we collect traffic data for. One API request is made per
-region per poll, so every region costs quota; regions must also not overlap,
-otherwise the same road could be collected twice under slightly different
-geometry (and therefore different segment ids).
-
-Chosen regions (all near known congestion hot-spots):
 
 * trung_tam      - the central area covered by data/samples/ (Hoan Kiem / Hai Ba
                    Trung, includes the western approach of Vinh Tuy bridge).
@@ -16,7 +9,6 @@ Chosen regions (all near known congestion hot-spots):
 * tran_duy_hung  - Tran Duy Hung / Khuat Duy Tien: Ring Road 3 and the
                    Thanh Xuan - Cau Giay corridor.
 
-Coordinates were supplied by the project owner and should be checked on a map.
 """
 
 from __future__ import annotations

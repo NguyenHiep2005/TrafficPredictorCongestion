@@ -81,6 +81,9 @@ traffic-de/
 │   └── sink.py             # Temporary Load step: JSON-lines files (data/clean/)
 ├── spark_jobs/
 │   └── transform_job.py    # Spark batch Transform: data/raw -> Parquet (clean/latest/rejected)
+├── load/
+│   ├── schema.sql          # PostgreSQL tables: traffic_readings (history), latest_readings
+│   └── postgres_loader.py  # Load step: curated Parquet -> PostgreSQL (idempotent upsert)
 ├── transform/
 │   ├── adapters.py         # Raw API shape -> flat record (segment id, m/s, closed roads)
 │   └── transform.py        # Core Transform-step functions (pure, unit-tested)
@@ -174,11 +177,37 @@ identical segment ids and values on real data), is idempotent, and is a full
 recompute: run it on the whole raw directory, not on a subset. Dates are UTC days.
 Needs Java (tested with 17).
 
+### Load into PostgreSQL
+
+```bash
+docker compose up -d postgres                 # PostgreSQL on 127.0.0.1:5433 (db/user: traffic)
+python -m spark_jobs.transform_job            # data/raw -> data/curated (Parquet)
+python -m load.postgres_loader                # data/curated/clean -> PostgreSQL
+python -m load.postgres_loader --since 2026-11-24   # only recent days
+```
+
+| Table | Content | Key |
+|---|---|---|
+| `traffic_readings` | full history, one row per segment per reading | `(segment_id, ts)` |
+| `latest_readings` | newest reading per segment (never moves back in time) | `segment_id` |
+
+The loader upserts, so running it again (or on overlapping data) never duplicates
+rows and rewrites nothing that did not change; each run is a single transaction.
+When the same reading arrives from two overlapping regions (identical values in
+practice), one row is kept deterministically. Default connection settings match
+`docker-compose.yml`; override with `POSTGRES_HOST/PORT/DB/USER/PASSWORD`. The
+default password is for local development only (the port is bound to localhost).
+
+```bash
+docker exec -it traffic-postgres psql -U traffic -d traffic -c \
+  "select segment_id, region, speed_kmh, jam_factor from latest_readings order by jam_factor desc limit 5"
+```
+
 ## Running Tests
 
 ```bash
 pytest -v                                              # verbose test run
-pytest --cov=transform --cov=extract --cov=streaming --cov=spark_jobs   # with coverage report
+pytest --cov=transform --cov=extract --cov=streaming --cov=spark_jobs --cov=load   # with coverage report
 ```
 
 Unit tests never touch the network or a Kafka broker (HTTP and Kafka are
@@ -197,7 +226,8 @@ reasoning behind each technology choice and the trade-offs considered.
 - [x] Adapter (raw API → Transform input), closed-road handling
 - [x] Kafka producer/consumer for Extract → Transform *(unit-tested and verified end-to-end against a local broker, incl. dead-letter queue)*
 - [x] Spark batch job for Transform *(Parquet output; streaming variant not done)*
-- [ ] DynamoDB/MongoDB + PostgreSQL Load step
+- [x] PostgreSQL Load step (history + latest, idempotent upsert)
+- [ ] DynamoDB/MongoDB serving store *(optional; `latest_readings` in PostgreSQL covers "current speed" for now)*
 - [ ] Airflow DAGs for orchestration
 - [ ] dbt models (staging → mart)
 - [ ] Forecasting model (Linear Regression / XGBoost) + Flask API
