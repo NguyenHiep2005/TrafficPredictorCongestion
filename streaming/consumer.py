@@ -1,16 +1,3 @@
-"""
-consumer.py
-
-Reads `raw-traffic`, adapts + transforms each message, hands clean records to a
-sink and bad messages to a dead-letter topic (`raw-traffic-dlq`).
-
-    python -m streaming.consumer                  # run forever
-    python -m streaming.consumer --max-idle 5     # stop after 5 empty polls
-
-Delivery is at-least-once: offsets are committed only AFTER the sink and the
-dead-letter writes succeeded. After a crash a batch may be processed twice, so
-the real Load step must upsert on (segment_id, timestamp).
-"""
 
 from __future__ import annotations
 

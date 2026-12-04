@@ -1,17 +1,4 @@
-"""
-transform.py
 
-Transform step of the ETL pipeline (Extract -> Transform -> Load).
-
-Takes raw traffic-flow records coming out of the Extract step (e.g. from a
-HERE-Traffic-like API, buffered through Kafka) and produces clean, enriched
-records ready to be written to the Load step (DynamoDB / PostgreSQL).
-
-Design goals:
-- Pure functions, no I/O -> easy to unit test with pytest.
-- One bad record must not kill the whole batch (see transform_batch).
-- Explicit, typed errors (TransformError) instead of silent failures.
-"""
 
 from __future__ import annotations
 
@@ -22,13 +9,7 @@ from typing import Any
 
 
 def round_half_up(value: float, ndigits: int) -> float:
-    """
-    Round like a person (and like Spark's round()): 4.545 -> 4.55, 0.78125 -> 0.7813.
-
-    Python's built-in round() works on the exact binary value and rounds ties to
-    even, so round(4.545, 2) == 4.54 and round(0.78125, 4) == 0.7812. That would
-    make this module disagree with the Spark job on ~4% of rows.
-    """
+    
     quantum = Decimal(1).scaleb(-ndigits)
     return float(Decimal(repr(float(value))).quantize(quantum, rounding=ROUND_HALF_UP))
 

@@ -1,26 +1,3 @@
-"""
-transform_job.py
-
-Spark version of the Transform step (batch). Reads the raw HERE snapshots in
-data/raw, applies the SAME logic as transform/adapters.py + transform/transform.py
-with DataFrame functions, and writes:
-
-    <output>/clean/date=YYYY-MM-DD/region=<name>/*.parquet   full history
-    <output>/latest/                                         newest reading per segment
-    <output>/rejected/                                       rows that failed validation + reason
-
-    python -m spark_jobs.transform_job                       # data/raw -> data/curated
-    python -m spark_jobs.transform_job --input data/samples --output /tmp/curated
-
-Why a second implementation? The Python version handles one batch in memory and
-is the readable reference; this one scales to months of history on a cluster.
-tests/test_spark_job.py checks both give identical numbers on real data.
-
-The job is a FULL RECOMPUTE over its input: partitions (day/region) that appear
-in the input are replaced, so run it on the complete raw directory, not on a
-subset. Re-running on the same input gives the same output (idempotent).
-Dates are UTC days.
-"""
 
 from __future__ import annotations
 

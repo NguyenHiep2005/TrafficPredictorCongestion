@@ -1,28 +1,4 @@
-"""
-here_client.py
 
-Extract step: poll the HERE Traffic Flow API and store each snapshot as a raw
-JSON file. Snapshots piling up in data/raw/ are the training data for the
-forecasting model; later the same `fetch_snapshot` output can be published to
-Kafka instead of (or as well as) written to disk.
-
-Run (from the project root):
-
-    python -m extract.here_client                 # all regions, every 300 s
-    python -m extract.here_client --once          # one snapshot per region
-    python -m extract.here_client --interval 600  # custom interval in seconds
-    python -m extract.here_client --regions trung_tam,nga_tu_so
-    python -m extract.here_client --kafka localhost:9092   # also publish to Kafka
-
-Each poll makes ONE API request PER REGION (see extract/regions.py), so with 3
-regions and a 300 s interval that is ~864 requests/day.
-
-Configuration (environment variables or the .env file):
-    HERE_API_KEY   required
-
-Security note: the API key travels in the URL query string, so URLs are never
-put into log lines or exception messages here.
-"""
 
 from __future__ import annotations
 
@@ -68,14 +44,7 @@ def build_url(api_key: str, region: Region) -> str:
 
 
 def fetch_snapshot(api_key: str, region: Region, timeout: float = 30) -> dict[str, Any]:
-    """
-    Call the API once for one region and return the parsed snapshot, tagged
-    with the region name under the key "region".
-
-    Raises:
-        ExtractError: on HTTP/network/JSON problems or an unexpected payload.
-            The message never contains the request URL (it holds the key).
-    """
+    
     try:
         with urllib.request.urlopen(build_url(api_key, region), timeout=timeout) as resp:
             snapshot = json.load(resp)
@@ -100,14 +69,7 @@ def snapshot_path(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DI
 
 
 def save_snapshot(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DIR) -> Path | None:
-    """
-    Write the snapshot to disk. Returns the path, or None if a snapshot with the
-    same sourceUpdated already exists (HERE refreshes less often than we poll,
-    so identical snapshots are skipped instead of stored twice).
-
-    An EMPTY existing file counts as missing: it is what a crash/WSL shutdown can
-    leave behind, and it must not block the snapshot from being saved again.
-    """
+   
     path = snapshot_path(snapshot, out_dir)
     if path.exists() and path.stat().st_size > 0:
         return None
@@ -122,16 +84,7 @@ def save_snapshot(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DI
 
 
 def check_output_writable(out_dir: str | Path) -> None:
-    """
-    Fail fast, BEFORE any API call, if snapshots cannot be written.
-
-    Without this, a read-only/wrong-owner volume makes the collector fetch a
-    snapshot (one billable API request), fail to save it and crash; with a
-    restart policy that repeats forever and burns request quota for nothing.
-
-    Raises:
-        ExtractError: if out_dir cannot be created or written to.
-    """
+    
     out = Path(out_dir)
     try:
         out.mkdir(parents=True, exist_ok=True)
@@ -171,7 +124,7 @@ def run(
                 if sent:
                     print(f"published {sent} messages to Kafka", flush=True)
             except Exception as e:  # noqa: BLE001 - Kafka down must not stop collection
-                # Files are safe on disk; the next poll retries the backlog.
+                # Files are safe on disk, the next poll retries the backlog.
                 failures += 1
                 print(f"Kafka publish FAILED ({type(e).__name__}); will retry next poll", flush=True)
         if once:

@@ -1,16 +1,4 @@
-"""
-producer.py
 
-Publishes raw traffic snapshots to Kafka (topic `raw-traffic`).
-
-    # replay snapshots already collected on disk (no API call needed)
-    python -m streaming.producer --from-files data/raw
-
-    # as part of the live collector
-    python -m extract.here_client --kafka localhost:9092
-
-Needs a broker: `docker compose up -d` (see docker-compose.yml).
-"""
 
 from __future__ import annotations
 
