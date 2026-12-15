@@ -1,0 +1,23 @@
+name: traffic
+version: "1.0.0"
+profile: traffic
+
+model-paths: ["models"]
+test-paths: ["tests"]
+clean-targets: ["target", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  local_tz: "Asia/Ho_Chi_Minh"   # traffic follows Hanoi local hours
+  congested_jam_factor: 5         # a reading counts as congested from this jam factor (0-10)
+
+models:
+  traffic:
+    staging:
+      +schema: staging            # -> analytics_staging
+      +materialized: view
+    marts:
+      +schema: marts              # -> analytics_marts
+      +materialized: table

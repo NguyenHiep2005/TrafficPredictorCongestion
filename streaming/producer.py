@@ -37,7 +37,7 @@ def make_producer(bootstrap: str = DEFAULT_BOOTSTRAP):
 
 
 def publish_snapshot(producer: Any, snapshot: dict[str, Any], topic: str = DEFAULT_TOPIC) -> int:
-    """Send every result of a snapshot as one message. Returns the message count."""
+
     messages = snapshot_to_messages(snapshot)
     futures = [producer.send(topic, key=key, value=value) for key, value in messages]
     producer.flush()
@@ -48,10 +48,7 @@ def publish_snapshot(producer: Any, snapshot: dict[str, Any], topic: str = DEFAU
 
 
 def read_snapshots(directory: Path):
-    """
-    Yield (path, snapshot) for every readable *.json file, oldest name first.
-    Empty/corrupt files are reported and skipped instead of aborting the replay.
-    """
+
     for f in sorted(directory.glob("*.json")):
         try:
             yield f, json.loads(f.read_text(encoding="utf-8"))
@@ -60,15 +57,7 @@ def read_snapshots(directory: Path):
 
 
 class FilePublisher:
-    """
-    Publishes every snapshot file in `raw_dir` to Kafka exactly once, oldest first.
 
-    Files are the durable store; Kafka is fed from them. A small state file
-    (`raw_dir/.published`) remembers which files were delivered, so after a Kafka
-    outage the next call catches up on the whole backlog, and a restart never
-    re-sends files already delivered. If Kafka is down, `publish_pending` raises;
-    nothing is marked as published and the next call retries.
-    """
 
     STATE_FILE = ".published"
 

@@ -15,15 +15,7 @@ GROUP_ID = "traffic-transform"
 
 
 def process_payloads(payloads: list[bytes]) -> tuple[list[TrafficRecord], list[dict[str, Any]]]:
-    """
-    Decode + adapt + transform raw message payloads.
 
-    Returns (clean_records, failed). Undecodable or malformed messages and
-    records rejected by Transform both end up in `failed`; nothing raises.
-
-    dedupe=False: a poll can contain several snapshots of the same segment and
-    all of them are history we want to keep (dedupe is for the serving store).
-    """
     raws: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     for payload in payloads:

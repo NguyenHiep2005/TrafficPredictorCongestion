@@ -1,0 +1,14 @@
+# Same connection settings and defaults as load/postgres_loader.py.
+# The default password is for local development only (PostgreSQL is bound to localhost).
+traffic:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5433') | as_number }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'traffic') }}"
+      user: "{{ env_var('POSTGRES_USER', 'traffic') }}"
+      password: "{{ env_var('POSTGRES_PASSWORD', 'traffic_dev') }}"
+      schema: analytics
+      threads: 4

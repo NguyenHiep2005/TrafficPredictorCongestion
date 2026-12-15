@@ -1,0 +1,66 @@
+version: 2
+
+models:
+  - name: dim_segments
+    description: One row per road segment with its area and typical values.
+    columns:
+      - name: segment_id
+        data_tests: [unique, not_null]
+      - name: region
+        data_tests: [not_null]
+
+  - name: fct_segment_hourly
+    description: >
+      One row per segment per Hanoi local hour that has data. Base table for
+      analysis and for training the forecasting model.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [segment_id, hour_start_local]
+    columns:
+      - name: segment_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_segments')
+                field: segment_id
+      - name: n_readings
+        data_tests:
+          - in_range:
+              arguments: {min_value: 1, max_value: 60}
+      - name: avg_jam_factor
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 10}
+
+  - name: mart_congestion_profile
+    description: >
+      Typical speed and congestion of each segment by hour of day, weekday vs
+      weekend. Cells backed by fewer than 3 days are flagged is_reliable = false.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [segment_id, day_type, local_hour]
+    columns:
+      - name: day_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [weekday, weekend]
+      - name: congested_share
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 1}
+
+  - name: mart_region_hourly
+    description: One row per area per Hanoi local hour, with the share of congested readings.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [region, hour_start_local]
+    columns:
+      - name: congested_share
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 1}

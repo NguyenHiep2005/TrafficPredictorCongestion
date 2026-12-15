@@ -1,0 +1,28 @@
+version: 2
+
+models:
+  - name: stg_traffic_readings
+    description: Cleaned readings with Hanoi local time, weekday and a congestion flag.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [segment_id, reading_at_utc]
+    columns:
+      - name: segment_id
+        data_tests: [not_null]
+      - name: reading_at_utc
+        data_tests: [not_null]
+      - name: region
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [trung_tam, nga_tu_so, tran_duy_hung]
+      - name: jam_factor
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 10}
+      - name: local_hour
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 23}

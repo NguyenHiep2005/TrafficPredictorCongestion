@@ -1,4 +1,6 @@
-import json, glob, sys
+import json
+import glob
+import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else sorted(glob.glob('data/samples/*.json'))[0]
 d = json.load(open(path))

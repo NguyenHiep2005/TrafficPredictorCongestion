@@ -44,7 +44,7 @@ def build_url(api_key: str, region: Region) -> str:
 
 
 def fetch_snapshot(api_key: str, region: Region, timeout: float = 30) -> dict[str, Any]:
-    
+
     try:
         with urllib.request.urlopen(build_url(api_key, region), timeout=timeout) as resp:
             snapshot = json.load(resp)
@@ -69,7 +69,7 @@ def snapshot_path(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DI
 
 
 def save_snapshot(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DIR) -> Path | None:
-   
+
     path = snapshot_path(snapshot, out_dir)
     if path.exists() and path.stat().st_size > 0:
         return None
@@ -84,7 +84,7 @@ def save_snapshot(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DI
 
 
 def check_output_writable(out_dir: str | Path) -> None:
-    
+
     out = Path(out_dir)
     try:
         out.mkdir(parents=True, exist_ok=True)

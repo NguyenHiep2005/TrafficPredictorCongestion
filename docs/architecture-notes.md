@@ -26,6 +26,13 @@ Kafka đóng vai trò buffer/queue giữa hai bước, cho phép:
 (broker, topic, consumer group), tăng độ phức tạp so với gọi API xử lý trực
 tiếp — chấp nhận được vì mục tiêu là học và thể hiện kỹ năng streaming.
 
+Thực tế hiện tại: quy mô chỉ khoảng 2 tin nhắn mỗi giây, nên Kafka không phải
+là nhu cầu bắt buộc. Thiết kế vì vậy không phụ thuộc vào nó để giữ dữ liệu:
+collector ghi file vào `data/raw` trước (kho bền), rồi mới nạp Kafka từ file
+và ghi nhớ file nào đã gửi. Kafka tắt thì thu thập vẫn chạy, bật lại sẽ gửi
+bù. Nhánh Kafka -> consumer -> `data/clean` hiện chưa được nạp vào PostgreSQL;
+PostgreSQL nạp từ kết quả của Spark.
+
 ## Vì sao dùng Spark cho Transform thay vì Python thuần?
 
 Với quy mô dữ liệu nhỏ của một dự án sinh viên, Python thuần (pandas) là đủ
@@ -40,16 +47,28 @@ Với quy mô dữ liệu nhỏ của một dự án sinh viên, Python thuần 
 với việc xử lý bằng pandas cho tập dữ liệu nhỏ — với dữ liệu thật sự nhỏ, đây
 là "over-engineering" có chủ đích để phục vụ mục tiêu học tập.
 
-## Vì sao tách hai kho lưu trữ: DynamoDB/MongoDB và PostgreSQL?
+## Vì sao chỉ dùng PostgreSQL (đã bỏ DynamoDB/MongoDB)?
 
-Đây là mô phỏng lại pattern OLTP vs OLAP thường gặp trong thực tế:
-- **DynamoDB/MongoDB**: tối ưu cho đọc nhanh, phục vụ dashboard/API hỏi
-  "tốc độ hiện tại của đoạn đường X" — truy vấn theo key, latency thấp.
-- **PostgreSQL + dbt**: tối ưu cho truy vấn phân tích phức tạp (aggregate
-  theo thời gian, theo khu vực) và làm nguồn dữ liệu huấn luyện model.
+Kế hoạch ban đầu là tách hai kho theo pattern OLTP vs OLAP: DynamoDB/MongoDB
+để đọc nhanh "tốc độ hiện tại của đoạn đường X", PostgreSQL + dbt để phân tích
+và huấn luyện model. Sau khi có dữ liệu thật, tôi bỏ kho NoSQL vì:
+- Bảng `latest_readings` chỉ có vài trăm dòng (662 đoạn đường, đo ngày
+  14/12/2026), khoá chính `segment_id`. Truy vấn theo khoá trên PostgreSQL đã
+  đủ nhanh; không có yêu cầu độ trễ hay lưu lượng nào buộc phải dùng NoSQL.
+- Thêm kho thứ hai nghĩa là thêm một nơi phải đồng bộ và vận hành mà không
+  chứng minh thêm được điều gì.
+- Ý tưởng tách vai trò vẫn còn, nhưng nằm trong cùng một hệ thống:
+  `latest_readings` phục vụ "hiện tại", `traffic_readings` phục vụ lịch sử,
+  phân tích và huấn luyện.
 
-Dùng một kho duy nhất cho cả hai mục đích sẽ buộc phải đánh đổi giữa tốc độ
-đọc real-time và khả năng truy vấn phân tích linh hoạt.
+Khi nào xem lại: nếu cần phục vụ rất nhiều truy vấn đồng thời với độ trễ cỡ
+vài mili-giây mà PostgreSQL không đáp ứng được.
+
+## Vì sao chưa dùng Terraform?
+
+Toàn bộ hệ thống chạy local bằng Docker Compose, không có tài nguyên cloud nào
+để Terraform cung cấp. Viết Terraform lúc này chỉ để có tên công cụ trong CV,
+không phục vụ hệ thống. Sẽ xem lại nếu dự án được triển khai thật lên cloud.
 
 ## Vì sao Airflow thay vì Step Functions (như bản gốc)?
 

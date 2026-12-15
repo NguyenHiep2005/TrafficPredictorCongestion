@@ -1,8 +1,10 @@
-import json, glob, hashlib
+import json
+import glob
+import hashlib
 
 def sid(r):
     pts = [(round(p['lat'], 5), round(p['lng'], 5))
-           for l in r['location']['shape']['links'] for p in l['points']]
+           for link in r['location']['shape']['links'] for p in link['points']]
     return hashlib.sha1(json.dumps(pts).encode()).hexdigest()[:12]
 
 data = []
