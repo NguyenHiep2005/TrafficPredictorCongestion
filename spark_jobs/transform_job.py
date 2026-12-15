@@ -70,11 +70,7 @@ def read_snapshots(spark: SparkSession, path: str) -> DataFrame:
 
 
 def segment_id_col(links: Column) -> Column:
-    """
-    Same id as transform.adapters.make_segment_id: first 12 hex chars of the SHA-1
-    of the JSON text of the rounded [[lat, lng], ...] list. NULL when the
-    geometry is missing or any coordinate is null.
-    """
+
     points = F.flatten(F.transform(links, lambda link: link["points"]))
     as_text = F.transform(
         points,

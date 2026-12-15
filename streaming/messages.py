@@ -10,7 +10,6 @@ from transform.transform import TransformError
 
 
 def snapshot_to_messages(snapshot: dict[str, Any]) -> list[tuple[str | None, dict[str, Any]]]:
-    """Split a snapshot into (key, value) messages, one per result."""
     timestamp = snapshot.get("sourceUpdated")
     results = snapshot.get("results")
     if timestamp is None or not isinstance(results, list):
@@ -27,5 +26,5 @@ def encode(value: Any) -> bytes:
 
 
 def message_to_raw_record(value: dict[str, Any]) -> dict[str, Any]:
-    """Turn a decoded message value into the flat record transform.py expects."""
+
     return adapt_result(value["result"], value["sourceUpdated"], value.get("region"))

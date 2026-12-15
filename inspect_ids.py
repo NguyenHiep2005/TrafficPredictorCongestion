@@ -1,4 +1,7 @@
-import json, glob, hashlib, collections
+import json
+import glob
+import hashlib
+import collections
 
 def make_segment_id(r):
     points = [(round(p['lat'], 5), round(p['lng'], 5))

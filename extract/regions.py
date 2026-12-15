@@ -1,22 +1,11 @@
-"""
 
-
-* trung_tam      - the central area covered by data/samples/ (Hoan Kiem / Hai Ba
-                   Trung, includes the western approach of Vinh Tuy bridge).
-                   Kept first so existing samples and tests stay representative.
-* nga_tu_so      - Nga Tu So junction: Truong Chinh, Lang, Tay Son, Nguyen Trai.
-                   Radius is small (800 m) so it does not touch trung_tam.
-* tran_duy_hung  - Tran Duy Hung / Khuat Duy Tien: Ring Road 3 and the
-                   Thanh Xuan - Cau Giay corridor.
-
-"""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
 
-_M_PER_DEG = 111_320.0  # metres per degree of latitude (good enough at this scale)
+_M_PER_DEG = 111_320.0
 
 
 @dataclass(frozen=True)
