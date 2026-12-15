@@ -1,0 +1,10 @@
+# Lint settings used locally and in CI (.github/workflows/ci.yml).
+target-version = "py311"
+line-length = 120
+extend-exclude = ["data", "dbt"]
+
+[lint]
+# pyflakes (F: real bugs such as undefined names), pycodestyle errors/warnings (E, W)
+select = ["E", "F", "W"]
+# Long lines are a style question, not a bug; the formatter is not enforced.
+ignore = ["E501"]

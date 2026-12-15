@@ -1,0 +1,62 @@
+# Runs on every push to main and on every pull request:
+#   lint (ruff) -> unit + integration tests (pytest, with a real PostgreSQL and Java for Spark)
+#   -> end-to-end check on data/samples (Spark -> PostgreSQL -> dbt build).
+# No secrets are needed: nothing here calls the HERE API.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      # Throw-away database for the integration tests and the end-to-end check.
+      # Same names, password and host port as docker-compose.yml, so the code's defaults just work.
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: traffic
+          POSTGRES_USER: traffic
+          POSTGRES_PASSWORD: traffic_dev
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U traffic -d traffic"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - uses: actions/setup-java@v4   # Spark 3.5 needs Java 8/11/17
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Check the Airflow DAG compiles
+        run: python -m py_compile dags/*.py
+
+      - name: Tests
+        run: pytest -v -rs
+
+      - name: End-to-end check on sample data
+        env:
+          E2E_DATABASE_IS_THROWAWAY: "1"
+        run: scripts/e2e_samples.sh
