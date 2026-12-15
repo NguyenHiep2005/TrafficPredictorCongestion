@@ -1,6 +1,9 @@
 pytest>=8.0.0
 pytest-cov>=5.0.0
+ruff>=0.17
 kafka-python>=2.0.2
 pyspark>=3.5,<4   # needs Java 11+ (tested with 17)
 psycopg[binary]>=3.2
 pyarrow>=15
+dbt-core==1.12.8
+dbt-postgres==1.11.0

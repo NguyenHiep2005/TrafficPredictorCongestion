@@ -1,4 +1,4 @@
-# Local development stack: Kafka (KRaft, no ZooKeeper) + collector + consumer + PostgreSQL.
+# Local development stack: Kafka (KRaft, no ZooKeeper) + collector + consumer + PostgreSQL + Airflow.
 #   docker compose up -d --build      # start everything
 #   docker compose ps                 # check status
 #   docker compose down               # stop and remove containers (named volume keeps Kafka data)
@@ -85,6 +85,72 @@ services:
       timeout: 5s
       retries: 5
 
+  # Airflow metadata (DAG runs, task states). Kept apart from the traffic data.
+  airflow-db:
+    image: postgres:15-alpine
+    container_name: traffic-airflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow    # not published outside the Docker network
+    volumes:
+      - airflow-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Orchestration: runs dags/traffic_batch.py (Spark -> PostgreSQL -> dbt + quality check) every hour.
+  # UI: http://localhost:8080 (bound to localhost; local-dev login is disabled, everyone is admin).
+  airflow:
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    container_name: traffic-airflow
+    restart: unless-stopped
+    # After a Windows reboot Docker Desktop can start this container before the
+    # WSL project folder is available; the bind mounts are then empty and Airflow
+    # silently stops scheduling. Exit instead, so `restart` retries until they appear.
+    command:
+      - bash
+      - -c
+      - |
+        if [ ! -f /opt/airflow/dags/traffic_batch.py ] || [ ! -f /opt/traffic/load/postgres_loader.py ]; then
+          echo "project folders not mounted yet; exiting so Docker restarts the container"
+          sleep 15
+          exit 1
+        fi
+        exec airflow standalone
+    user: "1000:0"            # WSL user's uid, so data/curated stays deletable
+    depends_on:
+      airflow-db:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-db:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      POSTGRES_HOST: postgres   # the loader reaches PostgreSQL inside the Docker network
+      POSTGRES_PORT: "5432"
+      PYTHONPATH: /opt/traffic
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./spark_jobs:/opt/traffic/spark_jobs:ro
+      - ./load:/opt/traffic/load:ro
+      - ./transform:/opt/traffic/transform:ro
+      - ./dbt:/opt/traffic/dbt:ro
+      - ./data/raw:/opt/traffic/data/raw:ro
+      - ./data/curated:/opt/traffic/data/curated
+      - airflow-logs:/opt/airflow/logs
+
 volumes:
   kafka-data:
   postgres-data:
+  airflow-db-data:
+  airflow-logs:

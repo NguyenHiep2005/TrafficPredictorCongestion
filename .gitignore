@@ -25,3 +25,8 @@ logs/
 data/clean/
 data/clean*/
 data/curated/
+
+# dbt build output
+dbt/target/
+dbt/logs/
+dbt/.user.yml
