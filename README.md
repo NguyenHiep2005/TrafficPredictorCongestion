@@ -337,25 +337,3 @@ POSTGRES_PORT=5544 E2E_DATABASE_IS_THROWAWAY=1 scripts/e2e_samples.sh
 docker stop ci-pg
 ```
 
-## Why This Architecture
-
-See [`docs/architecture-notes.md`](docs/architecture-notes.md) for the
-reasoning behind each technology choice and the trade-offs considered.
-
-## Status / Roadmap
-
-- [x] Transform module + unit tests
-- [x] Extract: HERE API poller, multi-area collection, raw snapshot storage
-- [x] Adapter (raw API → Transform input), closed-road handling
-- [x] Kafka producer/consumer for Extract → Transform *(unit-tested and verified end-to-end against a local broker, incl. dead-letter queue)*
-- [x] Spark batch job for Transform *(Parquet output; streaming variant not done)*
-- [x] PostgreSQL Load step (history + latest, idempotent upsert)
-- [x] Airflow DAG: hourly Spark -> Load -> dbt + freshness check
-- [x] dbt models (staging → marts) with data tests, run hourly by Airflow
-- [ ] Forecasting model (Linear Regression / XGBoost) + Flask API
-- [x] CI pipeline (GitHub Actions): lint, tests, end-to-end check on sample data
-
-*Dropped:* DynamoDB/MongoDB serving store (PostgreSQL `latest_readings` covers
-"current speed") and Terraform (no cloud resources to provision). See
-[Scope decisions](#scope-decisions).
-
