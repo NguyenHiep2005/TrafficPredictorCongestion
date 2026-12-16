@@ -28,3 +28,8 @@ RUN pip install --no-cache-dir \
 # dbt lives in its own virtualenv so its dependencies cannot clash with Airflow's.
 RUN python -m venv /home/airflow/dbt-venv \
  && /home/airflow/dbt-venv/bin/pip install --no-cache-dir "dbt-core==1.12.8" "dbt-postgres==1.11.0"
+
+# Training (forecast/) also gets its own virtualenv, for the same reason.
+RUN python -m venv /home/airflow/ml-venv \
+ && /home/airflow/ml-venv/bin/pip install --no-cache-dir \
+    "pandas==3.1.2" "scikit-learn==1.9.1" "xgboost-cpu==3.2.0" "psycopg[binary]>=3.2" "pyarrow>=15"

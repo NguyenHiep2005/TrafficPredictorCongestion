@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Traffic Predictor - Giao thông Hà Nội</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+      </div>
+      <div>
+        <div class="title">Traffic Predictor</div>
+        <div class="subtitle">Giao thông Hà Nội: tốc độ từng đoạn đường + dự báo 5, 10, 30 phút</div>
+      </div>
+    </div>
+    <div class="pills">
+      <span class="pill" id="updated-pill" title="Thời điểm của số liệu mới nhất">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span id="updated">Đang tải...</span>
+      </span>
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.5" fill="currentColor"/></svg>
+        Leaflet
+      </span>
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        <span id="segment-count">0</span>&nbsp;đoạn đường
+      </span>
+    </div>
+  </header>
+  <p id="stale" class="stale-banner" hidden>Số liệu đã cũ hơn 2 giờ: hệ thống thu thập có thể đang tạm dừng.</p>
+
+  <main class="layout">
+    <aside class="panel card">
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab active" aria-selected="true" data-tab="segments">Đoạn đường</button>
+        <button role="tab" class="tab" aria-selected="false" data-tab="route">Tìm đường</button>
+        <button role="tab" class="tab" aria-selected="false" data-tab="stats">Thống kê</button>
+      </div>
+
+      <!-- tab 1: segments -->
+      <section class="tab-panel" id="tab-segments" role="tabpanel">
+        <h2>Đoạn đường</h2>
+        <p class="muted">Chọn một đoạn để xem tốc độ hiện tại và dự báo.</p>
+        <label class="search">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="segment-search" placeholder="Tìm đoạn đường..." autocomplete="off" aria-label="Tìm đoạn đường">
+        </label>
+        <div class="filters" role="group" aria-label="Lọc theo tình trạng">
+          <button class="chip active" data-filter="all">Tất cả</button>
+          <button class="chip" data-filter="congested"><i class="dot congested"></i>Tắc</button>
+          <button class="chip" data-filter="busy"><i class="dot busy"></i>Đông</button>
+          <button class="chip" data-filter="free"><i class="dot free"></i>Thoáng</button>
+        </div>
+        <ul id="segment-list" class="segment-list"></ul>
+
+        <div class="selected card-inner">
+          <div class="selected-head">
+            <div>
+              <div class="muted small">Đã chọn</div>
+              <div id="sel-name" class="sel-name">-</div>
+            </div>
+            <span id="sel-badge" class="badge unknown">-</span>
+          </div>
+          <div id="sel-details" class="sel-details small muted">Bấm vào một đoạn trong danh sách hoặc trên bản đồ.</div>
+          <div id="sel-forecast" class="sel-forecast" hidden></div>
+          <button id="forecast-btn" class="action" disabled>Dự báo 5, 10, 30 phút tới</button>
+        </div>
+      </section>
+
+      <!-- tab 2: routing -->
+      <section class="tab-panel" id="tab-route" role="tabpanel" hidden>
+        <h2>Tìm đường</h2>
+        <p class="muted">Chỉ trong 3 khu vực có dữ liệu. Gõ tên đường (có dấu hay không đều được) hoặc chọn trên bản đồ.</p>
+        <div class="field">
+          <label for="from-input">Điểm đi</label>
+          <div class="row">
+            <div class="combo">
+              <input id="from-input" class="text" autocomplete="off" placeholder="Ví dụ: Bà Triệu">
+              <ul class="suggestions" id="from-list" hidden></ul>
+            </div>
+            <button class="icon-btn" id="from-pick" title="Chọn điểm đi trên bản đồ" aria-label="Chọn điểm đi trên bản đồ">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+            </button>
+          </div>
+        </div>
+        <button class="swap" id="swap" title="Đổi chiều" aria-label="Đổi điểm đi và điểm đến">⇅</button>
+        <div class="field">
+          <label for="to-input">Điểm đến</label>
+          <div class="row">
+            <div class="combo">
+              <input id="to-input" class="text" autocomplete="off" placeholder="Ví dụ: Trần Hưng Đạo">
+              <ul class="suggestions" id="to-list" hidden></ul>
+            </div>
+            <button class="icon-btn" id="to-pick" title="Chọn điểm đến trên bản đồ" aria-label="Chọn điểm đến trên bản đồ">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+            </button>
+          </div>
+        </div>
+        <p id="pick-hint" class="hint" hidden></p>
+        <div class="row">
+          <button id="route-btn" class="action primary">Tìm đường</button>
+          <button id="clear-btn" class="ghost">Xoá</button>
+        </div>
+        <p id="route-error" class="error" hidden></p>
+        <div id="route-result" hidden>
+          <div class="metrics">
+            <div><span id="r-distance">-</span><small>quãng đường</small></div>
+            <div><span id="r-time">-</span><small>lúc này</small></div>
+            <div><span id="r-free">-</span><small>khi thoáng</small></div>
+          </div>
+          <p class="small" id="r-counts"></p>
+          <ol id="r-roads" class="small road-list"></ol>
+        </div>
+      </section>
+
+      <!-- tab 3: stats -->
+      <section class="tab-panel" id="tab-stats" role="tabpanel" hidden>
+        <h2>Tình trạng theo khu vực</h2>
+        <div id="region-cards"></div>
+        <h2 class="spaced">Đang tắc nhất</h2>
+        <ol id="worst" class="small road-list clickable"></ol>
+        <p class="muted small spaced">
+          Số liệu: HERE Traffic, thu thập mỗi 5 phút, xử lý qua Kafka/Spark, PostgreSQL và dbt.
+          Dự báo: mô hình XGBoost của dự án.
+        </p>
+      </section>
+    </aside>
+
+    <section class="map-card card">
+      <div id="map" aria-label="Bản đồ giao thông"></div>
+      <div class="map-badge"><span id="map-count">0</span> đoạn đường</div>
+      <ul class="map-legend small" aria-label="Chú thích màu">
+        <li><i class="sw free"></i>Thoáng: ≥ 80% tốc độ bình thường</li>
+        <li><i class="sw busy"></i>Đông: 50-80%</li>
+        <li><i class="sw congested"></i>Tắc: dưới 50%</li>
+        <li><i class="sw closed"></i>Đóng</li>
+        <li><i class="sw stale"></i>Không có số liệu mới</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

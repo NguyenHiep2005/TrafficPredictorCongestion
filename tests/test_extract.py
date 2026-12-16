@@ -1,10 +1,3 @@
-"""
-test_extract.py
-
-Tests for extract/here_client.py. No test touches the network: urlopen is
-replaced by a fake.
-"""
-
 import io
 import json
 import urllib.error

@@ -30,3 +30,9 @@ data/curated/
 dbt/target/
 dbt/logs/
 dbt/.user.yml
+
+# Trained models (re-create with python -m forecast.train)
+models/
+
+# Báo cáo thực tập (nguồn dựng báo cáo, bản Word/PDF, môi trường riêng); chứa họ tên sinh viên khi điền
+report/

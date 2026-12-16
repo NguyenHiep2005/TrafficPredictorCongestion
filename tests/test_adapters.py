@@ -1,12 +1,3 @@
-"""
-test_adapters.py
-
-Tests for transform/adapters.py: first on small synthetic data, then on the
-real snapshots stored in data/samples/.
-
-    pytest tests/test_adapters.py -v
-"""
-
 from datetime import datetime, timezone
 from pathlib import Path
 

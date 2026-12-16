@@ -1,5 +1,3 @@
-
-
 from __future__ import annotations
 
 import argparse
@@ -20,11 +18,10 @@ DEFAULT_INTERVAL_S = 300
 
 
 class ExtractError(Exception):
-    """Raised when a snapshot cannot be fetched or is malformed."""
+    pass
 
 
 def load_env_file(path: str | Path = ".env") -> None:
-    """Minimal .env loader (KEY=VALUE lines). Existing env vars win."""
     p = Path(path)
     if not p.is_file():
         return
@@ -62,7 +59,6 @@ def fetch_snapshot(api_key: str, region: Region, timeout: float = 30) -> dict[st
 
 
 def snapshot_path(snapshot: dict[str, Any], out_dir: str | Path = DEFAULT_OUT_DIR) -> Path:
-    """File name from region + sourceUpdated, e.g. hanoi_flow_nga_tu_so_20261113T083547Z.json."""
     stamp = snapshot["sourceUpdated"].replace("-", "").replace(":", "")
     region = snapshot.get("region", "hanoi")
     return Path(out_dir) / f"hanoi_flow_{region}_{stamp}.json"
@@ -103,11 +99,6 @@ def run(
     once: bool,
     publish: Callable[[], int] | None = None,
 ) -> None:
-    """
-    Poll every region and save new snapshots. After each poll `publish()` (e.g.
-    FilePublisher.publish_pending) is called once to push everything not yet
-    delivered to Kafka, including any backlog from an earlier Kafka outage.
-    """
     while True:
         failures = 0
         for region in regions:

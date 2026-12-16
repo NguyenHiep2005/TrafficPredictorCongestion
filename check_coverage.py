@@ -1,16 +1,3 @@
-"""
-check_coverage.py
-
-Is the collected data big enough (and varied enough) to train a forecasting
-model? Reads only the file NAMES in data/raw (fast, no JSON parsing).
-
-    python check_coverage.py                    # reference region: trung_tam
-    python check_coverage.py --region nga_tu_so --raw-dir data/raw
-
-The thresholds below are rules of thumb, not hard laws; the definitive test is
-a learning curve (does validation error stop improving when you add data?).
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -31,7 +18,6 @@ _NAME = re.compile(r"hanoi_flow_(?P<region>.+)_(?P<ts>\d{8}T\d{6}Z)\.json$")
 
 
 def snapshot_times(raw_dir: str | Path, region: str) -> list[datetime]:
-    """UTC times of all non-empty snapshot files of a region, sorted."""
     times = []
     for f in Path(raw_dir).glob("hanoi_flow_*.json"):
         m = _NAME.match(f.name)

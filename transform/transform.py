@@ -1,5 +1,3 @@
-
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,7 +13,7 @@ def round_half_up(value: float, ndigits: int) -> float:
 
 
 class TransformError(Exception):
-    """Raised when a single raw record cannot be transformed."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -51,6 +49,8 @@ def compute_speed_kmh(raw_speed: float, unit: str = "kmh") -> float:
 
     if raw_speed is None:
         raise TransformError("speed value is None")
+    if isinstance(raw_speed, bool) or not isinstance(raw_speed, (int, float)):
+        raise TransformError(f"speed must be a number, got {raw_speed!r}")
     if raw_speed < 0:
         raise TransformError(f"negative speed is not valid: {raw_speed}")
 

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -7,7 +6,7 @@ from typing import Any, Callable
 
 from streaming.messages import encode, message_to_raw_record
 from streaming.producer import DEFAULT_BOOTSTRAP, DEFAULT_TOPIC
-from streaming.sink import JsonlSink
+from streaming.sink import FanOut, JsonlSink, PostgresSink
 from transform.transform import TrafficRecord, transform_batch
 
 DLQ_TOPIC = "raw-traffic-dlq"
@@ -35,7 +34,6 @@ def consume_loop(
     max_records: int = 500,
     max_idle_polls: int | None = None,
 ) -> dict[str, int]:
-    """Poll -> process -> sink/DLQ -> commit. Returns counters (for tests/logging)."""
     stats = {"clean": 0, "failed": 0, "polls": 0}
     idle = 0
     while max_idle_polls is None or idle < max_idle_polls:
@@ -65,6 +63,8 @@ def main() -> None:
     parser.add_argument("--bootstrap", default=DEFAULT_BOOTSTRAP)
     parser.add_argument("--topic", default=DEFAULT_TOPIC)
     parser.add_argument("--max-idle", type=int, default=None, help="stop after N consecutive empty polls")
+    parser.add_argument("--postgres", action="store_true",
+                        help="also upsert every batch into PostgreSQL (POSTGRES_* settings), not only data/clean")
     args = parser.parse_args()
 
     consumer = KafkaConsumer(
@@ -84,7 +84,8 @@ def main() -> None:
         dlq.send(DLQ_TOPIC, value=item).get(timeout=30)  # .get(): surface send errors
 
     try:
-        stats = consume_loop(consumer, JsonlSink(), dead_letter, max_idle_polls=args.max_idle)
+        sink = FanOut(JsonlSink(), PostgresSink()) if args.postgres else JsonlSink()
+        stats = consume_loop(consumer, sink, dead_letter, max_idle_polls=args.max_idle)
         print(stats)
     finally:
         consumer.close()

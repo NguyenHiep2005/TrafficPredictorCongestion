@@ -1,11 +1,3 @@
-"""
-test_streaming.py
-
-Kafka producer/consumer logic tested with in-memory fakes (no broker needed).
-The code that talks to a real broker (make_producer, consumer main) is not
-covered here; see docker-compose.yml for running it for real.
-"""
-
 import json
 from collections import namedtuple
 from pathlib import Path
@@ -106,6 +98,12 @@ class TestProcessPayloads:
         clean, failed = process_payloads([good, b"not json", encode({"unexpected": 1})])
         assert len(clean) == 1
         assert len(failed) == 2 and all("malformed message" in f["error"] for f in failed)
+
+    def test_non_numeric_speed_goes_to_dead_letter_instead_of_stopping_the_consumer(self):
+        good = encode(snapshot_to_messages(_snapshot(_result()))[0][1])
+        bad = encode(snapshot_to_messages(_snapshot(_result(speed="abc")))[0][1])
+        clean, failed = process_payloads([bad, good])
+        assert len(clean) == 1 and "must be a number" in failed[0]["error"]
 
     def test_record_rejected_by_transform_goes_to_failed(self):
         bad = encode(snapshot_to_messages(_snapshot(_result(free_flow=None)))[0][1])

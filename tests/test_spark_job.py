@@ -1,11 +1,3 @@
-"""
-test_spark_job.py
-
-The Spark job must give the same numbers as the Python reference
-(transform.adapters + transform.transform). Needs pyspark and Java; skipped
-if pyspark is not installed. The first test starts a local JVM (~15 s).
-"""
-
 import json
 from datetime import timezone
 from pathlib import Path

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -65,7 +64,6 @@ def build_spark(master: str = "local[2]") -> SparkSession:
 
 
 def read_snapshots(spark: SparkSession, path: str) -> DataFrame:
-    """Read snapshot JSON files. Empty/corrupt files yield no usable rows and are dropped later."""
     return spark.read.schema(SNAPSHOT_SCHEMA).option("multiLine", True).json(path)
 
 
@@ -88,7 +86,6 @@ def segment_id_col(links: Column) -> Column:
 
 
 def transform(raw: DataFrame) -> tuple[DataFrame, DataFrame]:
-    """Return (clean, rejected). `clean` has CLEAN_COLUMNS + `date`; no row is silently lost."""
     rows = raw.where(F.col("sourceUpdated").isNotNull() & F.col("results").isNotNull()).select(
         "sourceUpdated", "region", F.explode("results").alias("r")
     )
@@ -139,13 +136,11 @@ def transform(raw: DataFrame) -> tuple[DataFrame, DataFrame]:
 
 
 def latest_per_segment(clean: DataFrame) -> DataFrame:
-    """Newest reading of each segment (what the serving store would hold)."""
     w = Window.partitionBy("segment_id").orderBy(F.col("timestamp").desc(), F.col("region").asc_nulls_last())
     return clean.withColumn("_rn", F.row_number().over(w)).where("_rn = 1").drop("_rn", "date")
 
 
 def run(spark: SparkSession, input_path: str, output_path: str) -> dict[str, int]:
-    """Read -> transform -> write. Returns row counts."""
     clean, rejected = transform(read_snapshots(spark, input_path))
     clean = clean.cache()
     out = Path(output_path)
