@@ -359,9 +359,3 @@ reasoning behind each technology choice and the trade-offs considered.
 "current speed") and Terraform (no cloud resources to provision). See
 [Scope decisions](#scope-decisions).
 
-## Acknowledgments
-
-Architecture inspired by [TrafficPredictor](https://github.com/vinhky123/TrafficPredictor)
-by vinhky123. This project re-implements the idea with a Data-Engineer-focused
-scope (Kafka + Spark + Airflow + dbt) rather than the original's
-serverless/AWS + transformer-model approach.
