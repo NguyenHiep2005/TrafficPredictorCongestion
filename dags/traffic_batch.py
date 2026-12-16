@@ -1,20 +1,4 @@
-"""
-traffic_batch.py
 
-Hourly batch pipeline: raw snapshots -> Spark -> PostgreSQL -> dbt + quality check.
-
-The collector and the Kafka consumer run 24/7 as their own Docker services;
-this DAG schedules the steps that used to be run by hand. Each task is one
-of the project's command-line programs, so everything Airflow runs can also
-be run and tested without Airflow.
-
-    spark_transform  data/raw -> data/curated (full recompute, idempotent)
-    load_postgres    data/curated/clean -> PostgreSQL, partitions since yesterday (UTC)
-    dbt_build        rebuild the analytics tables (dbt/) and run their data tests
-    check_freshness  fail if the newest reading in PostgreSQL is older than 2 h
-
-dbt_build and check_freshness both start once the load is done.
-"""
 
 from __future__ import annotations
 
@@ -58,6 +42,13 @@ with DAG(
         retries=0,  # stale data will not fix itself in 5 minutes
     )
 
+    load_segments = BashOperator(
+        task_id="load_segments",
+        bash_command="python -m load.segments --raw-dir data/raw --per-region 30",
+        cwd=PROJECT_DIR,
+        execution_timeout=timedelta(minutes=10),
+    )
+
     # dbt's target/ and logs/ go to /tmp: the dbt folder is mounted read-only.
     dbt_build = BashOperator(
         task_id="dbt_build",
@@ -70,3 +61,4 @@ with DAG(
     )
 
     spark_transform >> load_postgres >> [dbt_build, check_freshness]
+    load_segments >> dbt_build

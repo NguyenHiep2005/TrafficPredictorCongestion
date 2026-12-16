@@ -8,11 +8,16 @@ models:
         data_tests: [unique, not_null]
       - name: region
         data_tests: [not_null]
+      - name: center_lat
+        description: NULL only if load/segments.py has not seen the segment yet.
+        data_tests:
+          - in_range:
+              arguments: {min_value: 20.5, max_value: 21.5}
 
   - name: fct_segment_hourly
     description: >
-      One row per segment per Hanoi local hour that has data. Base table for
-      analysis and for training the forecasting model.
+      One row per segment per Hanoi local hour that has data, for analysis.
+      (The forecast trains on the 5-minute readings in traffic_readings.)
     data_tests:
       - unique_combination:
           arguments:

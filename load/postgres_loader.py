@@ -1,5 +1,3 @@
-
-
 from __future__ import annotations
 
 import argparse
@@ -9,7 +7,6 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import psycopg
-import pyarrow.dataset as ds
 from psycopg import sql
 
 SCHEMA_SQL = Path(__file__).with_name("schema.sql")
@@ -32,7 +29,6 @@ def dsn_from_env() -> str:
 
 
 def connect(dsn: str | None = None, schema: str | None = None) -> psycopg.Connection:
-    """Open a connection; `schema` (used by tests) isolates all tables in their own schema."""
     conn = psycopg.connect(dsn or dsn_from_env())
     if schema:
         conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(schema)))
@@ -41,12 +37,23 @@ def connect(dsn: str | None = None, schema: str | None = None) -> psycopg.Connec
     return conn
 
 
+# True when every object of schema.sql exists (the newest ones are checked).
+_SCHEMA_READY = """
+SELECT to_regclass('traffic_readings_ts_idx') IS NOT NULL
+   AND to_regclass('latest_readings') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = current_schema() AND table_name = 'segment_geometry'
+                 AND column_name = 'name_inferred')
+"""
+
+
 def apply_schema(conn: psycopg.Connection) -> None:
+    if conn.execute(_SCHEMA_READY).fetchone()[0]:
+        return
     conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
 
 
 def to_row(rec: dict[str, Any]) -> tuple:
-    """Parquet record (dict) -> tuple in COLUMNS order, normalising time zone and the Hive NULL region."""
     ts = rec["timestamp"]
     ts = ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts.astimezone(timezone.utc)
     region = rec.get("region")
@@ -59,7 +66,8 @@ def to_row(rec: dict[str, Any]) -> tuple:
 
 
 def read_rows(clean_path: str | Path, since: date | None = None) -> Iterator[tuple]:
-    """Stream rows from the partitioned Parquet dataset (never loads it all in memory)."""
+    import pyarrow.dataset as ds  # only this function needs pyarrow (the stream consumer does not)
+
     dataset = ds.dataset(str(clean_path), format="parquet", partitioning="hive")
     # Hive partition values are read back as strings; ISO dates compare correctly as text.
     flt = (ds.field("date") >= since.isoformat()) if since else None
@@ -99,12 +107,6 @@ WHERE EXCLUDED.ts > latest_readings.ts                -- only ever moves forward
 
 
 def load(conn: psycopg.Connection, rows: Iterator[tuple]) -> dict[str, int]:
-    """
-    Upsert rows into traffic_readings and latest_readings in one transaction.
-
-    Returns {"staged": rows read, "history_changed": rows inserted/updated,
-    "latest_changed": segments inserted/advanced}.
-    """
     with conn.transaction():
         apply_schema(conn)
         with conn.cursor() as cur:

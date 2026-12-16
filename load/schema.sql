@@ -31,3 +31,21 @@ CREATE TABLE IF NOT EXISTS latest_readings (
     is_closed            boolean      NOT NULL DEFAULT false,
     loaded_at            timestamptz  NOT NULL DEFAULT now()
 );
+
+-- Name and shape of each segment (from the raw snapshots), for maps and routing.
+-- geometry: list of polylines (one per HERE "link"), each a list of [lat, lng] in driving order.
+CREATE TABLE IF NOT EXISTS segment_geometry (
+    segment_id   text         PRIMARY KEY,
+    region       text,
+    name         text,
+    length_m     numeric(9,1),
+    geometry     jsonb        NOT NULL,
+    center_lat   double precision NOT NULL,
+    center_lng   double precision NOT NULL,
+    updated_at   timestamptz  NOT NULL DEFAULT now()
+);
+
+-- Display name: HERE's name, or for the few segments HERE leaves unnamed (ramps,
+-- connectors) a name inferred from the named roads they join (load/segments.py).
+ALTER TABLE segment_geometry ADD COLUMN IF NOT EXISTS display_name  text;
+ALTER TABLE segment_geometry ADD COLUMN IF NOT EXISTS name_inferred boolean NOT NULL DEFAULT false;

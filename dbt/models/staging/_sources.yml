@@ -14,3 +14,5 @@ sources:
             error_after: {count: 6, period: hour}
       - name: latest_readings
         description: Newest reading per road segment.
+      - name: segment_geometry
+        description: Name and shape of each segment, from the raw snapshots (load/segments.py).

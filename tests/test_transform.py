@@ -1,15 +1,3 @@
-"""
-test_transform.py
-
-Unit tests for transform.py. Run with:
-
-    pytest -v
-
-or, to see a coverage summary:
-
-    pytest --cov=transform -v
-"""
-
 from datetime import datetime, timezone
 
 import pytest
@@ -72,6 +60,11 @@ class TestParseRawRecord:
 
 
 class TestComputeSpeedKmh:
+    @pytest.mark.parametrize("bad", ["abc", "12.5", [], {}, True])
+    def test_non_numeric_speed_is_a_data_error_not_a_crash(self, bad):
+        with pytest.raises(TransformError, match="must be a number"):
+            compute_speed_kmh(bad, unit="kmh")
+
     def test_kmh_passthrough_rounds_to_2dp(self):
         assert compute_speed_kmh(30.126, unit="kmh") == 30.13
 

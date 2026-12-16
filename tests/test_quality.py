@@ -1,10 +1,3 @@
-"""
-test_quality.py
-
-Freshness check against the PostgreSQL service (skipped when it is not
-reachable). Each test works in its own throw-away schema.
-"""
-
 import uuid
 from datetime import datetime, timedelta, timezone
 

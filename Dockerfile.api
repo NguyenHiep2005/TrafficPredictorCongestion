@@ -1,0 +1,12 @@
+# API + map dashboard (api/app.py). Project code and the model are mounted, not copied.
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+
+# Same versions as requirements.txt and the Airflow training venv: the model file is a pickle.
+RUN pip install --no-cache-dir \
+    "flask>=3.0" "pandas==3.1.2" "scikit-learn==1.9.1" "xgboost-cpu==3.2.0" \
+    "psycopg[binary]>=3.2" "pyarrow>=15"
+
+CMD ["python", "-m", "api.app", "--host", "0.0.0.0", "--port", "5000"]

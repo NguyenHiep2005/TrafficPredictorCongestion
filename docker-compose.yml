@@ -53,15 +53,20 @@ services:
       retries: 3
       start_period: 120s
 
-  # Consumer: raw-traffic -> adapt -> transform -> data/clean (bad messages -> raw-traffic-dlq)
+  # Consumer: raw-traffic -> adapt -> transform -> data/clean + PostgreSQL (bad messages -> raw-traffic-dlq).
+  # Writing PostgreSQL here keeps the map current within seconds of each 5-minute poll.
   consumer:
     build: .
     container_name: traffic-consumer
     restart: unless-stopped
-    command: ["python", "-m", "streaming.consumer", "--bootstrap", "kafka:29092"]
+    command: ["python", "-m", "streaming.consumer", "--bootstrap", "kafka:29092", "--postgres"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
     user: "1000:1000"
     depends_on:
       - kafka
+      - postgres
     volumes:
       - ./data/clean:/app/data/clean
 
@@ -145,9 +150,48 @@ services:
       - ./load:/opt/traffic/load:ro
       - ./transform:/opt/traffic/transform:ro
       - ./dbt:/opt/traffic/dbt:ro
+      - ./forecast:/opt/traffic/forecast:ro
+      - ./models:/opt/traffic/models        # nightly training writes the model here
       - ./data/raw:/opt/traffic/data/raw:ro
       - ./data/curated:/opt/traffic/data/curated
       - airflow-logs:/opt/airflow/logs
+
+  # API + map dashboard: http://localhost:5000 (bound to localhost; Flask development server, demo only).
+  # Reads PostgreSQL and models/speed_forecast.joblib (re-read automatically after nightly retraining).
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: traffic-api
+    restart: unless-stopped
+    user: "1000:1000"
+    # Same guard as airflow: wait for the WSL folders (and a trained model) instead of
+    # starting with empty mounts after a Windows reboot.
+    command:
+      - bash
+      - -c
+      - |
+        if [ ! -f /app/api/app.py ] || [ ! -f /app/models/speed_forecast.joblib ]; then
+          echo "project folders not mounted yet, or no model (run: python -m forecast.train); retrying"
+          sleep 15
+          exit 1
+        fi
+        exec python -m api.app --host 0.0.0.0 --port 5000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./api:/app/api:ro
+      - ./forecast:/app/forecast:ro
+      - ./routing:/app/routing:ro
+      - ./load:/app/load:ro
+      - ./transform:/app/transform:ro
+      - ./models:/app/models:ro
 
 volumes:
   kafka-data:

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import hashlib
@@ -38,7 +37,6 @@ def is_closed(flow: dict[str, Any]) -> bool:
 
 
 def adapt_result(result: dict[str, Any], timestamp: str, region: str | None = None) -> dict[str, Any]:
-    """Convert one API result into the flat raw-record shape Transform expects."""
     flow = result.get("currentFlow") or {}
     location = result.get("location") or {}
     closed = is_closed(flow)
@@ -73,6 +71,5 @@ def adapt_snapshot(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def load_snapshot(path: str | Path) -> dict[str, Any]:
-    """Read a snapshot JSON file from disk."""
     with open(path, encoding="utf-8") as f:
         return json.load(f)

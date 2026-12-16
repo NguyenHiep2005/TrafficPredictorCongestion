@@ -1,5 +1,3 @@
-"""test_regions.py - region definitions and the no-overlap guarantee."""
-
 from itertools import combinations
 
 import pytest

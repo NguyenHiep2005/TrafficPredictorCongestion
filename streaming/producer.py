@@ -1,5 +1,3 @@
-
-
 from __future__ import annotations
 
 import argparse
@@ -73,7 +71,6 @@ class FilePublisher:
         return set(state.read_text().split()) if state.exists() else set()
 
     def publish_pending(self) -> int:
-        """Send all not-yet-delivered snapshots. Returns the number of messages sent."""
         done = self._delivered()
         sent = 0
         for f in sorted(self.raw_dir.glob("hanoi_flow_*.json")):

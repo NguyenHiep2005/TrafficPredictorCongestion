@@ -1,5 +1,3 @@
-
-
 from __future__ import annotations
 
 import math
@@ -23,7 +21,6 @@ class Region:
 
     @property
     def in_param(self) -> str:
-        """Value of HERE's `in` query parameter."""
         if self.bbox is not None:
             w, s, e, n = self.bbox
             return f"bbox:{w},{s},{e},{n}"
@@ -36,7 +33,6 @@ def _to_xy(lat: float, lng: float, lat0: float) -> tuple[float, float]:
 
 
 def regions_overlap(a: Region, b: Region) -> bool:
-    """True if the two regions share any area (equirectangular approximation)."""
     if a.bbox and b.bbox:
         aw, as_, ae, an = a.bbox
         bw, bs, be, bn = b.bbox
@@ -65,7 +61,6 @@ DEFAULT_REGIONS: tuple[Region, ...] = (
 
 
 def select_regions(names: list[str] | None) -> list[Region]:
-    """Return the default regions, or only those named (ValueError if unknown)."""
     if not names:
         return list(DEFAULT_REGIONS)
     by_name = {r.name: r for r in DEFAULT_REGIONS}

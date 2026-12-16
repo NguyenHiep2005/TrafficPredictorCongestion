@@ -1,11 +1,3 @@
-"""
-test_load_postgres.py
-
-Unit tests for row conversion, plus integration tests against the PostgreSQL
-service from docker-compose.yml (skipped when it is not reachable). Integration
-tests work in their own throw-away schema, so real data is never touched.
-"""
-
 import uuid
 from datetime import date, datetime, timezone
 
@@ -27,7 +19,6 @@ def _rec(segment="seg1", ts=T1, region="r1", speed=14.0, ff=25.0, ratio=0.56, ja
 
 
 def _write_parquet(path, records):
-    """Write records the way the Spark job lays them out: hive partitions date=/region=."""
     table = pa.Table.from_pylist([
         {**r, "date": r["timestamp"].date(), "timestamp": r["timestamp"].replace(tzinfo=None)} for r in records
     ])

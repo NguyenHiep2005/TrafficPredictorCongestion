@@ -1,10 +1,10 @@
-
-
 from __future__ import annotations
 
 import json
 from dataclasses import asdict
 from pathlib import Path
+
+from typing import Callable
 
 from transform.transform import TrafficRecord
 
@@ -25,3 +25,27 @@ class JsonlSink:
         for day, lines in by_day.items():
             with open(self.out_dir / f"clean_{day}.jsonl", "a", encoding="utf-8") as f:
                 f.write("\n".join(lines) + "\n")
+
+
+class PostgresSink:
+    def __init__(self, connect_fn: Callable | None = None) -> None:
+        if connect_fn is None:
+            from load.postgres_loader import connect as connect_fn
+        self._connect = connect_fn
+
+    def __call__(self, records: list[TrafficRecord]) -> None:
+        if not records:
+            return
+        from load.postgres_loader import load, to_row
+
+        with self._connect() as conn:  # a short connection per batch: survives PostgreSQL restarts
+            load(conn, (to_row(asdict(r)) for r in records))
+
+
+class FanOut:
+    def __init__(self, *sinks: Callable[[list[TrafficRecord]], None]) -> None:
+        self.sinks = sinks
+
+    def __call__(self, records: list[TrafficRecord]) -> None:
+        for sink in self.sinks:
+            sink(records)
